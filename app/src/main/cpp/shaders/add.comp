@@ -1,0 +1,52 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// One workgroup per token: x = (x + rms_norm(y) * gain) * skip, then x (or its rms norm) as int8 input for the next matrix
+layout(constant_id = 0) const bool ADD = true;
+layout(constant_id = 1) const uint OUT = 1;    // 0: no output, 1: norm and gain first, 2: x as it is
+layout(local_size_x = 128) in;
+layout(push_constant) uniform Push { uint x, y, gain; float scale, skip; uint q, qgain; float qscale; uint T; };
+shared int energy[4];
+shared float power[4];
+
+void main() {
+  const uint t = gl_WorkGroupID.x, lane = gl_SubgroupID * SUBGROUP + gl_SubgroupInvocationID, WORDS = DIM / 4 / 128;
+  precise float v[4 * WORDS];
+  EACH(j, WORDS) EACH(b, 4) v[4 * j + b] = floats[x + t * DIM + (lane + 128 * j) * 4 + b];
+  if (ADD) {
+    uint d[WORDS];
+    int e = 0;
+    EACH(j, WORDS) d[j] = state[y + t * DIM / 4 + lane + 128 * j], e = DOT(int(d[j]), int(d[j]), e);
+    e = subgroupAdd(e);
+    if (gl_SubgroupInvocationID == 0) energy[gl_SubgroupID] = e;
+    barrier();
+    precise float mean = float(energy[0] + energy[1] + energy[2] + energy[3]) * scale * scale / float(DIM), r = scale / sqrt(mean + 1e-6);
+    EACH(j, WORDS) EACH(b, 4) {
+      const uint c = (lane + 128 * j) * 4 + b;
+      precise float part = float(signedByte(d[j], b)) * r;
+      v[4 * j + b] = fma(part, consts[gain + c], v[4 * j + b]) * skip;
+      floats[x + t * DIM + c] = v[4 * j + b];
+    }
+  }
+  if (OUT == 0) return;
+  precise float m = qscale;
+  if (OUT == 1) {
+    precise float p = 0;
+    EACH(k, 4 * WORDS) p = fma(v[k], v[k], p);
+    p = subgroupAdd(p);
+    if (gl_SubgroupInvocationID == 0) power[gl_SubgroupID] = p;
+    barrier();
+    precise float sum = (power[0] + power[1]) + (power[2] + power[3]);
+    m = qscale / sqrt(sum / float(DIM) + 1e-6);
+  }
+  EACH(j, WORDS) {
+    const uint c = (lane + 128 * j) * 4;
+    uint word = 0;
+    EACH(b, 4) {
+      precise float f = v[4 * j + b] * m;
+      if (OUT == 1) f *= consts[qgain + c + b];
+      word |= byteAt(narrow(f), b);
+    }
+    state[q + packedWord(DIM / 8, T, t, c)] = word;
+  }
+}

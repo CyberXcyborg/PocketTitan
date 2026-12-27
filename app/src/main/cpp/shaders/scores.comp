@@ -1,0 +1,26 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// One lane per head (y) and cache slot: all queries of that head times the key in the slot
+layout(local_size_x = 64) in;
+layout(push_constant) uniform Push { uint keys, x, steps, y, hd, global; };   // keys in 8 bytes
+
+void main() {
+  const uint head = gl_WorkGroupID.y, i0 = gl_WorkGroupID.x * 64 + gl_SubgroupID * SUBGROUP + gl_SubgroupInvocationID, slot = FIRST(global) + i0;
+  if (i0 >= SLOTS(global)) return;
+  const uint at = keys + head / 4 * CTX * hd / 8 + slot / 8 * hd + slot % 8, from = x + head * T * hd / 8;
+  int s[2 * T];
+  EACH(k, 2 * T) s[k] = 0;
+  for (uint i = 0; i < hd / 8; i++) {
+    const ivec2 m = ivec2(cache[at + i * 8]);
+    EACH(p, T) {
+      const ivec4 a = inputs[from + packedPair(hd / 8, 2 * T, p, i)];
+      s[2 * p] = DOT(m.y, a.y, DOT(m.x, a.x, s[2 * p])), s[2 * p + 1] = DOT(m.y, a.w, DOT(m.x, a.z, s[2 * p + 1]));
+    }
+  }
+  EACH(t, T) {
+    precise float f = (float(s[2 * t]) * 128. + float(s[2 * t + 1])) * floats[steps + head * 16 + t];
+    const bool seen = slot < BASE ? global == 1 || slot + WINDOW > POS(t) : slot - BASE < T && (SEES(t) >> (slot - BASE) & 1) == 1;
+    floats[y + (head * T + t) * CTX + i0] = seen ? f : -1e30;
+  }
+}

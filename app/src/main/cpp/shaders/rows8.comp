@@ -1,0 +1,57 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// 8-bit matrix times T int8 vectors, one row per lane. Each subgroup takes one part of the columns, because the matrices
+// have few rows. The workgroup adds the parts up and writes int8 again.
+layout(constant_id = 0) const uint PARTS = 1;
+layout(local_size_x_id = 1) in;    // SUBGROUP * PARTS
+layout(push_constant) uniform Push {
+  uint w, blocks, x;               // weights in 8 bytes, columns / 8, packed input in 16 bytes
+  uint mul, y, stride;             // row scales; output in words, and the distance from token to token
+  uint table, ple;                 // GATED: output = quantised gate(row) * ple, packed as input for the next matrix
+  float mix;
+};
+const uint STEP = T > 8 ? 2 : 4;   // blocks per iteration: limited by the scalar registers
+shared int sums[PARTS * SUBGROUP * T];
+
+void main() {
+  // the broadcast tells the compiler that all lanes read the same inputs
+  const uint part = subgroupBroadcastFirst(gl_SubgroupID), n = blocks / PARTS, from = part * n, id = part * SUBGROUP + gl_SubgroupInvocationID;
+  const uint lane = gl_WorkGroupID.x * SUBGROUP + gl_SubgroupInvocationID, at = w + (lane / 8 * blocks + from) * 8 + lane % 8;
+  int s[T];
+  EACH(k, T) s[k] = 0;
+  for (uint i = 0; i < n; i += STEP) {
+    uvec2 v[STEP];
+    EACH(u, STEP) v[u] = weights[at + (i + u) * 8];
+    EACH(u, STEP) EACH(p, T / 2) {
+      const ivec2 m = ivec2(v[u]);
+      const ivec4 a = inputs[x + packedPair(blocks, T, p, from + i + u)];
+      s[2 * p] = DOT(m.y, a.y, DOT(m.x, a.x, s[2 * p]));
+      s[2 * p + 1] = DOT(m.y, a.w, DOT(m.x, a.z, s[2 * p + 1]));
+    }
+  }
+  EACH(k, T) sums[id * T + k] = s[k];
+  barrier();
+
+  const uint WORDS = SUBGROUP / 4, first = gl_WorkGroupID.x * SUBGROUP;
+  for (uint d = id; d < WORDS * T; d += SUBGROUP * PARTS) {
+    const uint t = d / WORDS, q = d % WORDS;
+    uint word = 0;
+    EACH(b, 4) {
+      const uint row = q * 4 + b;
+      int sum = 0;
+      EACH(p, PARTS) sum += sums[(p * SUBGROUP + row) * T + t];
+      precise float f = float(sum) * consts[mul + first + row];
+#ifdef GATED
+      precise float gate = consts[table + (uint(narrow(f)) & 255u)] * mix;
+      f = gate * floats[ple + t * 256 + first + row];
+#endif
+      word |= byteAt(narrow(f), b);
+    }
+#ifdef GATED
+    state[y + packedWord(32, T, t, first + q * 4)] = word;
+#else
+    state[y + t * stride + first / 4 + q] = word;
+#endif
+  }
+}

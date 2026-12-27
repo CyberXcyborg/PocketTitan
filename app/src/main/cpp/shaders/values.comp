@@ -1,0 +1,26 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// One lane per head (y) and element of its values: attention weights of all tokens times the cached values
+layout(local_size_x = 64) in;
+layout(push_constant) uniform Push { uint vals, x, steps, y, hd, global; };   // vals in 8 bytes
+
+void main() {
+  const uint head = gl_WorkGroupID.y, e = gl_WorkGroupID.x * 64 + gl_SubgroupID * SUBGROUP + gl_SubgroupInvocationID, n = SLOTS(global);
+  const uint at = vals + head / 4 * CTX * hd / 8 + e / 8 * CTX + FIRST(global) + e % 8, from = x + head * T * n / 8;
+  int s[2 * T];
+  EACH(k, 2 * T) s[k] = 0;
+  for (uint i = 0; i < n / 8; i++) {
+    const ivec2 m = ivec2(cache[at + i * 8]);
+    EACH(p, T) {
+      const ivec4 a = inputs[from + packedPair(n / 8, 2 * T, p, i)];
+      s[2 * p] = DOT(m.y, a.y, DOT(m.x, a.x, s[2 * p])), s[2 * p + 1] = DOT(m.y, a.w, DOT(m.x, a.z, s[2 * p + 1]));
+    }
+  }
+  uint word[T];
+  EACH(t, T) {
+    precise float f = (float(s[2 * t]) * 128. + float(s[2 * t + 1])) * floats[steps + head * 16 + t];
+    word[t] = subgroupClusteredOr(byteAt(narrow(f), e % 4), 4);   // four lanes have the four bytes of a word
+  }
+  EACH(t, T) if (t % 4 == e % 4) state[y + packedWord(hd, T, t, head * hd + e / 4 * 4)] = word[t];
+}

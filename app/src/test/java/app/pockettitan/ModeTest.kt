@@ -1,0 +1,25 @@
+package app.pockettitan
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ModeTest {
+    @Test fun fastestFirstAndFailedSkipped() = assertEquals(
+        listOf(Mode.CPU_MTP, Mode.GPU, Mode.TITAN, Mode.CPU),
+        loadOrder(mapOf(Mode.GPU_MTP to 0f, Mode.GPU to 9f, Mode.CPU_MTP to 12f)))
+
+    @Test fun untestedPhoneStartsWithOurEngine() = assertEquals(Mode.entries.toList(), loadOrder(emptyMap()))
+
+    @Test fun totalWeighsByTokens() =
+        assertEquals(10.0, total(listOf(Speed(90, 1.0, 6.0), Speed(10, 1.0, 4.0))).tokensPerSec, 1e-9)
+
+    @Test fun recipeOnlyFitsItsOwnModel() {
+        val header = ByteArray(16384) { it.toByte() }
+        val recipe = java.nio.ByteBuffer.allocate(60).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(12, 5000)
+            .also { it.position(20) }.put(java.security.MessageDigest.getInstance("SHA-256").digest(header)).array()
+        assertEquals(true, recipeFits(recipe, 5000, header))
+        assertEquals(false, recipeFits(recipe, 5001, header))
+        assertEquals(false, recipeFits(recipe, 5000, header.copyOf().also { it[9] = 1 }))
+        assertEquals(false, recipeFits(ByteArray(10), 5000, header))
+    }
+}

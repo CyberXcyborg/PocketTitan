@@ -1,0 +1,20 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// One subgroup per token: the per-layer token input = rms_norm(y) * gain + table row of this layer (2 bit)
+layout(local_size_x = 32) in;
+layout(push_constant) uniform Push { uint y, gain, rows, layer, to; float scale, tableScale; };
+
+void main() {
+  const uint t = gl_WorkGroupID.x, lane = gl_SubgroupInvocationID, row = rows + t * ROW;
+  const uint d[2] = {state[y + t * 64 + lane], state[y + t * 64 + 32 + lane]};
+  precise float mean = float(subgroupAdd(DOT(int(d[0]), int(d[0]), DOT(int(d[1]), int(d[1]), 0)))) * scale * scale / 256., r = scale / sqrt(mean + 1e-6);
+  precise float m = floats[row + ROW_SCALE + 1 + layer] * tableScale;
+  EACH(j, 2) {
+    const uint c = (lane + 32 * j) * 4, codes = state[row + DIM / 16 + layer * 16 + c / 16] >> (c % 16 * 2);
+    EACH(b, 4) {
+      precise float part = float(signedByte(d[j], b)) * r * consts[gain + c + b];
+      floats[to + t * 256 + c + b] = fma(float(bitfieldExtract(int(codes), int(2 * b), 2)), m, part);
+    }
+  }
+}

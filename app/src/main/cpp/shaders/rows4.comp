@@ -1,0 +1,36 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// 4-bit matrix times T int8 vectors, int8 results. A subgroup reads 128 rows side by side, which is the order that RAM
+// likes best. The subgroups of a workgroup take one part of the columns each and add their sums up at the end.
+layout(constant_id = 0) const uint PARTS = 1;
+layout(local_size_x_id = 1) in;    // SUBGROUP * PARTS
+layout(push_constant) uniform Push { uint w, blocks, x, mul, y, stride; };   // w, x in 16 bytes, y and stride (from token to token) in words
+const uint STEP = T > 8 ? 2 : 4;   // blocks per iteration: limited by the scalar registers
+shared int sums[PARTS * SUBGROUP * 4 * T];
+
+void main() {
+  // the broadcast tells the compiler that all lanes read the same inputs
+  const uint part = subgroupBroadcastFirst(gl_SubgroupID), lane = gl_SubgroupInvocationID, n = blocks / PARTS, from = part * n;
+  const uint at = w + (gl_WorkGroupID.x * blocks + from) * SUBGROUP + lane;
+  int s[4 * T];
+  EACH(k, 4 * T) s[k] = 0;
+  for (uint i = 0; i < n; i += STEP) {
+    uvec4 v[STEP];
+    EACH(u, STEP) v[u] = wide[at + (i + u) * SUBGROUP];
+    EACH(u, STEP) ADD_BLOCK(s, v[u], x, from + i + u)
+  }
+  const uint mine = (part * SUBGROUP + lane) * 4 * T, row = gl_WorkGroupID.x * SUBGROUP * 4 + lane * 4;
+  EACH(k, 4 * T) sums[mine + k] = s[k];
+  barrier();
+  for (uint t = part; t < T; t += PARTS) {
+    uint word = 0;
+    EACH(b, 4) {
+      int sum = 0;
+      EACH(p, PARTS) sum += sums[(p * SUBGROUP + lane) * 4 * T + b * T + t];
+      precise float f = float(sum) * consts[mul + row + b];
+      word |= byteAt(narrow(f), b);
+    }
+    state[y + t * stride + row / 4] = word;
+  }
+}

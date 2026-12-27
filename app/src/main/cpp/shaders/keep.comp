@@ -1,0 +1,39 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// One subgroup per token (x) and head (y): normalises keys (rotated) or values and stores them in the cache as int8
+layout(constant_id = 0) const bool VALUES = false;
+layout(local_size_x = 32) in;
+layout(push_constant) uniform Push { uint src, stride, gain, rot, dst, hd; float scale, inverse; };   // dst in bytes
+
+void main() {
+  const uint t = gl_WorkGroupID.x, head = gl_WorkGroupID.y, slot = BASE + t, half_ = hd / 2, lane = gl_SubgroupInvocationID, from = src + t * stride + head * hd / 4;
+  int e = 0;
+  for (uint c = lane * 4; c < half_; c += 4 * SUBGROUP) {
+    const int a = int(state[from + c / 4]), b = int(state[from + (half_ + c) / 4]);
+    e = DOT(a, a, DOT(b, b, e));
+  }
+  precise float mean = float(subgroupAdd(e)) * scale * scale / float(hd), r = scale / sqrt(mean + 1e-6);
+  for (uint c = lane * 4; c < half_; c += 4 * SUBGROUP) {
+    const uint a = state[from + c / 4], b = state[from + (half_ + c) / 4];
+    uint wa = 0, wb = 0;
+    EACH(i, 4) {
+      precise float fa = float(signedByte(a, i)) * r * consts[gain + c + i], fb = float(signedByte(b, i)) * r * consts[gain + half_ + c + i];
+      if (!VALUES) {
+        const float co = floats[rot + t * 768 + c + i], si = floats[rot + t * 768 + half_ + c + i];
+        precise float na = fma(-fb, si, fa * co), nb = fma(fa, si, fb * co);
+        fa = na, fb = nb;
+      }
+      const int qa = narrow(fa * inverse), qb = narrow(fb * inverse);
+      if (VALUES) {
+        const uint col = slot / 8 * 64 + slot % 8, ea = c + i, eb = half_ + c + i, to = dst + head * CTX * hd + col;
+        cacheBytes[to + ea / 8 * CTX * 8 + ea % 8 * 8] = uint8_t(qa & 255), cacheBytes[to + eb / 8 * CTX * 8 + eb % 8 * 8] = uint8_t(qb & 255);
+      }
+      wa |= byteAt(qa, i), wb |= byteAt(qb, i);
+    }
+    if (!VALUES) {
+      const uint to = (dst + head * CTX * hd) / 4 + slot / 8 * 2 * hd + slot % 8 * 2;
+      cacheWords[to + c / 8 * 16 + c % 8 / 4] = wa, cacheWords[to + (half_ + c) / 8 * 16 + c % 8 / 4] = wb;
+    }
+  }
+}

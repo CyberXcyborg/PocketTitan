@@ -1,0 +1,34 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// Two 4-bit matrices with the same input: quant(gelu(g1 x) * (g2 x)), packed as input for the down matrix. They are
+// interleaved: each lane has two rows of g1 and the same two of g2.
+layout(local_size_x = 32) in;
+layout(push_constant) uniform Push { uint w, blocks, x, mul1, mul2, table, y, down; };
+const uint STEP = T > 8 ? 2 : 4;
+
+void main() {
+  const uint lane = gl_WorkGroupID.x * SUBGROUP + gl_SubgroupInvocationID, at = w + gl_WorkGroupID.x * blocks * SUBGROUP + gl_SubgroupInvocationID;
+  int s[4 * T];
+  EACH(k, 4 * T) s[k] = 0;
+  for (uint i = 0; i < blocks; i += STEP) {
+    uvec4 v[STEP];
+    EACH(u, STEP) v[u] = wide[at + (i + u) * SUBGROUP];
+    EACH(u, STEP) ADD_BLOCK(s, v[u], x, i + u)
+  }
+  uint word[T];
+  EACH(t, T) {
+    word[t] = 0;
+    EACH(k, 2) {
+      const uint row = lane * 2 + k;
+      precise float f1 = float(s[k * T + t]) * consts[mul1 + row], f2 = float(s[(2 + k) * T + t]) * consts[mul2 + row];
+      precise float f = float(narrow(f2)) * consts[table + (uint(narrow(f1)) & 255u)];
+      word[t] |= byteAt(narrow(f), row & 3);
+    }
+  }
+  EACH(t, T) word[t] |= subgroupQuadSwapHorizontal(word[t]);   // the neighbour has the other two of four rows
+  EACH(j, T / 2) {
+    const uint odd = lane & 1;
+    state[y + packedWord(down, T, 2 * j + odd, lane / 2 * 4)] = odd == 0 ? word[2 * j] : word[2 * j + 1];
+  }
+}

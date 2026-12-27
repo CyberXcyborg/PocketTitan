@@ -1,0 +1,21 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// One workgroup per token: its table row (2 bit) becomes the residual x, and int8 input for the pproj matrix
+layout(local_size_x = 128) in;
+layout(push_constant) uniform Push { uint rows, x, y, T; float scale, qscale; };
+
+void main() {
+  const uint t = gl_WorkGroupID.x, lane = gl_SubgroupID * SUBGROUP + gl_SubgroupInvocationID, row = rows + t * ROW;
+  precise float m = floats[row + ROW_SCALE] * scale;
+  EACH(j, DIM / 4 / 128) {
+    const uint c = (lane + 128 * j) * 4, codes = state[row + c / 16] >> (c % 16 * 2);
+    uint word = 0;
+    EACH(b, 4) {
+      precise float v = float(bitfieldExtract(int(codes), int(2 * b), 2)) * m;
+      floats[x + t * DIM + c + b] = v;
+      word |= byteAt(narrow(v * qscale), b);
+    }
+    state[y + packedWord(DIM / 8, T, t, c)] = word;
+  }
+}

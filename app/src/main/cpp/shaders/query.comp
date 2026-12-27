@@ -1,0 +1,45 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// One subgroup per token (x) and head (y): normalises and rotates a query, and splits it into 128 * hi + lo (15 bit)
+layout(local_size_x = 32) in;
+layout(push_constant) uniform Push { uint src, stride, gain, rot, dst, steps, hd, T; float scale, keyScale; };
+
+void main() {
+  const uint t = gl_WorkGroupID.x, head = gl_WorkGroupID.y, half_ = hd / 2, lane = gl_SubgroupInvocationID, from = src + t * stride + head * hd / 4;
+  int e = 0;
+  for (uint c = lane * 4; c < half_; c += 4 * SUBGROUP) {
+    const int a = int(state[from + c / 4]), b = int(state[from + (half_ + c) / 4]);
+    e = DOT(a, a, DOT(b, b, e));
+  }
+  precise float mean = float(subgroupAdd(e)) * scale * scale / float(hd), r = scale / sqrt(mean + 1e-6);
+  precise float v[16];   // up to 2 x 4 pairs
+  float top = 1e-30;
+  EACH(j, 2) {
+    const uint c = lane * 4 + j * 4 * SUBGROUP;
+    if (c >= half_) break;
+    const uint a = state[from + c / 4], b = state[from + (half_ + c) / 4];
+    EACH(i, 4) {
+      precise float fa = float(signedByte(a, i)) * r * consts[gain + c + i], fb = float(signedByte(b, i)) * r * consts[gain + half_ + c + i];
+      const float co = floats[rot + t * 768 + c + i], si = floats[rot + t * 768 + half_ + c + i];
+      v[j * 8 + i] = fma(-fb, si, fa * co), v[j * 8 + 4 + i] = fma(fa, si, fb * co);
+      top = max(top, max(abs(v[j * 8 + i]), abs(v[j * 8 + 4 + i])));
+    }
+  }
+  top = subgroupMax(top);
+  precise float k = 16256. / top;
+  EACH(j, 2) {
+    const uint c = lane * 4 + j * 4 * SUBGROUP;
+    if (c >= half_) break;
+    EACH(side, 2) {
+      uint hi = 0, lo = 0;
+      EACH(i, 4) {
+        const int q = int(roundEven(v[j * 8 + side * 4 + i] * k)), h = (q + 64) >> 7;
+        hi |= byteAt(h, i), lo |= byteAt(q - h * 128, i);
+      }
+      const uint col = side * half_ + c, to = dst + head * T * hd / 2;
+      state[to + packedWord(hd / 8, 2 * T, 2 * t, col)] = hi, state[to + packedWord(hd / 8, 2 * T, 2 * t + 1, col)] = lo;
+    }
+  }
+  if (lane == 0) floats[steps + head * 16 + t] = top / 16256. * keyScale;
+}

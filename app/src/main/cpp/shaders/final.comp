@@ -1,0 +1,40 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// One workgroup per token: the final norm, and what the first half of the word search needs (see Head in engine.h)
+layout(local_size_x = 128) in;
+layout(push_constant) uniform Push { uint x, hidden, gain, y, slack; float sigmas; };
+const uint WORDS = DIM / 4 / 128;
+shared float power[4];
+shared vec3 parts[4];
+
+void main() {
+  const uint t = gl_WorkGroupID.x, lane = gl_SubgroupID * SUBGROUP + gl_SubgroupInvocationID;
+  precise float v[4 * WORDS];
+  precise float p = 0;
+  EACH(j, WORDS) EACH(b, 4) v[4 * j + b] = floats[x + t * DIM + (lane + 128 * j) * 4 + b], p = fma(v[4 * j + b], v[4 * j + b], p);
+  p = subgroupAdd(p);
+  if (gl_SubgroupInvocationID == 0) power[gl_SubgroupID] = p;
+  barrier();
+  precise float r = 1. / sqrt(((power[0] + power[1]) + (power[2] + power[3])) / float(DIM) + 1e-6);
+  vec3 q = vec3(0);    // energy in the first columns, in all of them, largest value
+  EACH(j, WORDS) EACH(b, 4) {
+    const uint c = (lane + 128 * j) * 4 + b;
+    precise float h = v[4 * j + b] * r * consts[gain + c];
+    floats[hidden + t * DIM + c] = v[4 * j + b] = h;
+    q = vec3(q.x + (c < FIRST_COLS ? h * h : 0.), q.y + h * h, max(q.z, abs(h)));
+  }
+  q = vec3(subgroupAdd(q.xy), subgroupMax(q.z));
+  if (gl_SubgroupInvocationID == 0) parts[gl_SubgroupID] = q;
+  barrier();
+  const vec2 sum = parts[0].xy + parts[1].xy + parts[2].xy + parts[3].xy;
+  const float top = max(max(parts[0].z, parts[1].z), max(parts[2].z, parts[3].z)), m = 127. / top, share = min(1., sum.x / sum.y);
+  if (lane == 0) floats[slack + t] = sigmas * sqrt(share * (1. - share) * sum.y) * m;
+  EACH(j, WORDS) {
+    const uint c = (lane + 128 * j) * 4;
+    if (c >= FIRST_COLS) break;
+    uint word = 0;
+    EACH(b, 4) word |= byteAt(narrow(v[4 * j + b] * m), b);
+    state[y + packedWord(FIRST_COLS / 8, 16, t, c)] = word;
+  }
+}

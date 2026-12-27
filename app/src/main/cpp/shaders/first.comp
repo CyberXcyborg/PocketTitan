@@ -1,0 +1,37 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// First half of the word search for 8 tokens: one lane per panel of 8 words, 2 bit, layout of the CPU kernels. Writes how
+// good the best of the 8 words can still get.
+layout(local_size_x = 64) in;
+layout(push_constant) uniform Push { uint w, x, mul, spread, slack, y, tops, group; };   // w, x in 16 bytes; group: tokens 8 * group ..
+const uint STEP = 4, N = 8;
+
+void main() {
+  const uint panel = gl_WorkGroupID.x * 64 + gl_SubgroupID * SUBGROUP + gl_SubgroupInvocationID, blocks = FIRST_COLS / 8, at = w + panel * blocks, from = x + group * blocks * 4;
+  int s[8 * N];
+  EACH(k, 8 * N) s[k] = 0;
+  for (uint i = 0; i < blocks; i += STEP) {
+    uvec4 v[STEP];
+    EACH(u, STEP) v[u] = wide[at + i + u];
+    EACH(u, STEP) EACH(p, N / 2) {
+      const ivec4 a = inputs[from + (i + u) * 4 + p];
+      EACH(k, 4) {   // k-th 2 bits of each byte: row 2 * k in the first half, 2 * k + 1 in the second
+        const ivec4 m = ivec4((v[u] << (6 - 2 * k)) & 0xC0C0C0C0u);
+        s[(2 * k) * N + 2 * p] = DOT(m.y, a.y, DOT(m.x, a.x, s[(2 * k) * N + 2 * p]));
+        s[(2 * k) * N + 2 * p + 1] = DOT(m.y, a.w, DOT(m.x, a.z, s[(2 * k) * N + 2 * p + 1]));
+        s[(2 * k + 1) * N + 2 * p] = DOT(m.w, a.y, DOT(m.z, a.x, s[(2 * k + 1) * N + 2 * p]));
+        s[(2 * k + 1) * N + 2 * p + 1] = DOT(m.w, a.w, DOT(m.z, a.z, s[(2 * k + 1) * N + 2 * p + 1]));
+      }
+    }
+  }
+  float best[N];
+  EACH(t, N) best[t] = -1e30;
+  EACH(r, 8) {
+    const float scale = consts[mul + panel * 8 + r], noise = consts[spread + panel * 8 + r];
+    EACH(t, N) best[t] = max(best[t], fma(noise, floats[slack + group * 8 + t], float(s[r * N + t]) * scale));
+  }
+  EACH(t, N) floats[y + (group * 8 + t) * WORD_GROUPS + panel] = best[t];
+  EACH(t, N) best[t] = subgroupMax(best[t]);   // summary: the best of 32 panels
+  if (gl_SubgroupInvocationID == 0) EACH(t, N) floats[tops + (group * 8 + t) * WORD_GROUPS / SUBGROUP + panel / SUBGROUP] = best[t];
+}

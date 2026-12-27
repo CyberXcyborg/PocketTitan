@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#000000</color>
+    <color name="slab">#1D1C1A</color>
+    <color name="head">#F7F5F2</color>
+    <color name="text">#D3CFCA</color>
+    <color name="dim">#98948E</color>
+    <!-- New words: oxide on titanium, thick to thin, made light or dark enough to read -->
+    <array name="hot">
+        <item>#62B0FE</item>
+        <item>#85A4FF</item>
+        <item>#C092F2</item>
+        <item>#DC90B4</item>
+        <item>#EFAE6F</item>
+        <item>#E5B55C</item>
+        <item>#DBB975</item>
+        <item>#D2BA93</item>
+    </array>
+</resources>
