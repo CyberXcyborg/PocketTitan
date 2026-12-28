@@ -1,0 +1,8 @@
+{"tps": 39.6, "first": 0.33, "tokens": 219, "clock": 1306, "app": "PocketTitan", "round": 1, "q": "table", "start": 36.5, "end": 36.9}
+{"tps": 46.9, "first": 0.31, "tokens": 1150, "clock": 1306, "app": "PocketTitan", "round": 1, "q": "python", "start": 36.5, "end": 39.6}
+{"tps": 33.4, "first": 0.44, "tokens": 650, "clock": 500, "app": "PocketTitan", "round": 1, "q": "titanium", "start": 36.5, "end": 38.5}
+{"tps": 13.9, "first": 1.389, "tokens": 233, "clock": 1306, "app": "Google fast", "round": 1, "q": "table", "start": 36.5, "end": 39.1}
+{"tps": 13.4, "first": 1.317, "tokens": 1457, "clock": 1306, "app": "Google fast", "round": 1, "q": "python", "start": 36.3, "end": 43.6}
+{"tps": 11.4, "first": 1.933, "tokens": 721, "clock": 1306, "app": "Google fast", "round": 1, "q": "titanium", "start": 36.5, "end": 42.5}
+{"tps": 8.1, "first": 1.322, "tokens": 334, "clock": 1306, "app": "Google default", "round": 1, "q": "table", "start": 36.5, "end": 41.2}
+{"tps": 5.8, "first": 1.289, "tokens": 1116, "clock": 1306, "app": "Google default", "round": 1, "q": "python", "start": 36.4, "end": 43.7}
