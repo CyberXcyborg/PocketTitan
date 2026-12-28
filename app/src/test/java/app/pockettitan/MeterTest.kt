@@ -20,9 +20,6 @@ class MeterTest {
         assertEquals("17 tokens per second", run(1, 100).last().second)
     }
 
-    @Test fun lettersGetWiderWithTheSpeed() =
-        assertEquals(listOf(50, 80, 100, 150, 150), listOf(0.0, 35.0, 60.0, 120.0, 200.0).map(::liveWidth))
-
     @Test fun saysAnsweringWhenNobodyCounts() {
         val meter = Meter()
         assertEquals(listOf("Answering", null, null), List(3) { meter.add(0, 5L + it) })

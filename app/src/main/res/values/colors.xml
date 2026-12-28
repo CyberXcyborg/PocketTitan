@@ -1,17 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- A pocket: the page is the lining, and you write on the cloth -->
-    <color name="page">#BCD6EA</color>
-    <color name="ink">#4A0B1C</color>
-    <color name="dim">#6B2F42</color>
-    <color name="slab">#D5E5F2</color>
-    <color name="line">#8CB4D2</color>
-    <color name="cloth">#5A1023</color>
-    <color name="on_cloth">#E3EEF6</color>
-    <color name="on_cloth_dim">#CDA9B4</color>
-    <!-- Only for the words that say what the engine does -->
-    <color name="live">#F2A93B</color>
-    <color name="pressed">#294A0B1C</color>
-    <color name="pressed_cloth">#29E3EEF6</color>
-    <color name="marked">#404A0B1C</color>
+    <color name="page">#FFFFFF</color>
+    <color name="ink">#1B1C1E</color>
+    <color name="dim">#5F636A</color>
+    <color name="slab">#F3F4F6</color><!-- under code and the text field -->
+    <color name="bubble">#E6ECF7</color><!-- under a question -->
+    <color name="line">#DCDFE4</color>
+    <color name="accent">#1F5FD6</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="pressed">#1F1B1C1E</color>
+    <color name="marked">#401F5FD6</color>
 </resources>

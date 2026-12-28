@@ -27,7 +27,7 @@ class PreviewActivity : MainActivity() {
         val content = findViewById<View>(android.R.id.content)
         fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
         fun tap(label: String) { // as soon as it is there
-            all(content).filterIsInstance<TextView>().find { it.isClickable && it.text.startsWith(label) }?.performClick() ?: content.postDelayed({ tap(label) }, 200)
+            all(content).find { it.isClickable && ((it as? TextView)?.text ?: it.contentDescription ?: "").startsWith(label) }?.performClick() ?: content.postDelayed({ tap(label) }, 200)
         }
         content.post {
             val input = all(content).filterIsInstance<EditText>().first()

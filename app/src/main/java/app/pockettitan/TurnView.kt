@@ -18,7 +18,7 @@ class Turn(val title: String, val results: MutableMap<Mode, Result>? = null) {
     var view: TurnView? = null
 }
 
-/** The question in big letters, the answer under it, and a note at the end. */
+/** The question in a bubble, the answer under it, and a note at the end. */
 @SuppressLint("ViewConstructor")
 class TurnView(context: Context, private val turn: Turn) : LinearLayout(context) {
     private val answer = AnswerView(context)
@@ -36,7 +36,11 @@ class TurnView(context: Context, private val turn: Turn) : LinearLayout(context)
     init {
         orientation = VERTICAL
         setPadding(0, dp(14), 0, dp(26))
-        addView(title(turn.title))
+        addView(if (turn.results == null) question(turn.title) else context.words(22, 28, R.color.ink, 680).apply {
+            text = turn.title
+            isAccessibilityHeading = true
+            setPadding(dp(SIDE), 0, dp(SIDE), 0)
+        })
         addView(answer, below(16))
         addView(foot)
         turn.view = this
@@ -89,35 +93,40 @@ class TurnView(context: Context, private val turn: Turn) : LinearLayout(context)
         val speed = if (now) "testing" else if (result == null) (if (turn.done) "not tested" else "") else if (result.speed.tokens == 0) "failed" else "%.1f".format(result.speed.tokensPerSec)
         addView(LinearLayout(context).apply {
             addView(context.words(17, 24, color).apply { text = mode.label }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            addView(context.words(17, 24, color, weight = 700).apply { text = speed; setPadding(dp(12), 0, 0, 0) })
+            addView(context.words(17, 24, color, 680).apply { text = speed; setPadding(dp(12), 0, 0, 0) })
         })
-        if (!result?.second.isNullOrEmpty()) addView(context.words(19, 22, R.color.ink, 50, 800).apply { text = result.second }, below(3))
+        if (!result?.second.isNullOrEmpty()) addView(context.words(15, 21, R.color.dim).apply { text = result.second }, below(3))
         contentDescription = mode.label + if (speed.isEmpty()) ", not tested yet" else if (speed[0].isDigit()) ", $speed tokens per second" else ", $speed"
         isScreenReaderFocusable = true
         for (i in 0 until childCount) getChildAt(i).importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
-    /** Long questions are set smaller, and very long ones show only their start until they are tapped. */
-    private fun title(text: String): View {
-        if (text.length < 90 && '\n' !in text && text.split(' ').all { it.length < 40 }) return Fitted(context, text).apply { selectable() } // a longer word would get tiny letters
-        val long = text.length >= 240
-        val view = context.words(if (long) 17 else 20, 26, R.color.ink, 75, 700)
+    /** A bubble at the right. Very long questions show only their start until they are tapped. */
+    private fun question(text: String): View {
+        val view = context.words(17, 25, R.color.ink)
         view.text = text
         view.isAccessibilityHeading = true
-        view.setPadding(dp(SIDE), 0, dp(SIDE), dp(12)) // these letters are not large enough to stand out without more space
-        if (!long) return view.apply { selectable() }
+        view.setPadding(dp(16), dp(10), dp(16), dp(10))
+        view.background = context.area(R.color.bubble, 20)
+        val box = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.END
+            setPadding(dp(56), 0, dp(SIDE), 0)
+            addView(view, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        }
+        if (text.length < 240) { view.selectable(); return box }
         val all = context.plainButton("Show all", 14) {}
         view.maxLines = 6
         view.ellipsize = TextUtils.TruncateAt.END
         view.contentDescription = text
-        view.background = context.touch(SIDE)
+        view.background = context.pressable(context.area(R.color.bubble, 20))
         fun open() {
             all.visibility = GONE
             view.maxLines = Int.MAX_VALUE
             view.text = text
             view.setOnClickListener(null)
             view.isClickable = false
-            view.background = null
+            view.background = context.area(R.color.bubble, 20)
             view.selectable()
         }
         view.setOnClickListener { open() }
@@ -134,11 +143,7 @@ class TurnView(context: Context, private val turn: Turn) : LinearLayout(context)
                 return false
             }
         })
-        return LinearLayout(context).apply {
-            orientation = VERTICAL
-            addView(view)
-            addView(all, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(SIDE - 12); topMargin = -dp(12) })
-        }
+        return box.apply { addView(all, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)) }
     }
 }
 

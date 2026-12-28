@@ -36,6 +36,3 @@ class Meter {
         return "${speed.roundToInt()} tokens per second"
     }
 }
-
-/** The letters that show a speed get wider with it: 50 when nothing comes, 150 at 120 tokens per second. In steps of 5, so that a font is used again. */
-fun liveWidth(speed: Double) = ((50 + 100 * speed / 120).coerceIn(50.0, 150.0) / 5).roundToInt() * 5

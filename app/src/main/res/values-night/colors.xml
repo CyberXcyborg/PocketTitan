@@ -1,17 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The same coat turned inside out -->
-    <color name="page">#2E0713</color>
-    <color name="ink">#D3E4F0</color>
-    <color name="dim">#CBA3B0</color>
-    <color name="slab">#451424</color>
-    <color name="line">#6B2F42</color>
-    <color name="cloth">#1F4663</color>
-    <color name="on_cloth">#EAF3F9</color>
-    <color name="on_cloth_dim">#B4CADB</color>
-    <!-- Only for the words that say what the engine does -->
-    <color name="live">#FFC05A</color>
-    <color name="pressed">#29D3E4F0</color>
-    <color name="pressed_cloth">#29EAF3F9</color>
-    <color name="marked">#40D3E4F0</color>
+    <color name="page">#17181A</color>
+    <color name="ink">#ECEDEF</color>
+    <color name="dim">#A5A9B0</color>
+    <color name="slab">#232529</color>
+    <color name="bubble">#2B3340</color>
+    <color name="line">#383B41</color>
+    <color name="accent">#8AB4FF</color>
+    <color name="on_accent">#0B1B36</color>
+    <color name="pressed">#29ECEDEF</color>
+    <color name="marked">#408AB4FF</color>
 </resources>
