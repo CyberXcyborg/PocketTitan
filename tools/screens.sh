@@ -139,6 +139,11 @@ shot() { # until two pictures are the same: then nothing moves any more
     echo "$file: still moving" >&2 # a cursor that blinks does that
 }
 
+turn() { # the home screen and "wm density reset" both put it back
+    for _ in $(seq 40); do shell "$1"; adb shell dumpsys window displays | grep -q mCurrentRotation=ROTATION_90 && return; sleep .5; done
+    echo "still upright: $1" >&2
+}
+
 adb logcat -c
 size=; night=
 while IFS=';' read -r -u3 name extras modes text first; do
@@ -150,10 +155,10 @@ while IFS=';' read -r -u3 name extras modes text first; do
         [ "$mode" = "$night" ] || shell "cmd uimode night $([ $mode = dark ] && echo yes || echo no)"; night=$mode
         [ -z "$first" ] || shell "$first"
         shell "am start -W -n app.pockettitan/.PreviewActivity $extras"
-        case $first in *rotation*) # the home screen and "wm density reset" both put it back
-            for _ in $(seq 40); do shell "$first"; adb shell dumpsys window displays | grep -q mCurrentRotation=ROTATION_90 && break; sleep .5; done;; esac
+        case $first in *rotation*) turn "$first";; esac
         tidy # a new text size or theme draws the bar again
         case $name in stopped | stopping | teststopped | again | queued | reopened) sleep 8;; full | *live* | *keys | *error | answer | *learn | server | side-*) sleep 3;; esac
+        case $first in *rotation*) turn "$first";; esac # other buttons of the phone can put it back late
         shot "$out/$name$([ $mode = dark ] && echo -dark || true).png"
         case $first in *threebutton*) shell "cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural"; sleep 3;; esac
         case $first in *weight*) shell "settings put secure font_weight_adjustment 0";; *density*) shell "wm density reset";; *size*) shell "wm size reset";; esac
