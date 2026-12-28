@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests the engine on this PC, without a phone and without the model.
 #   run.sh              everything except prove
-#   run.sh shaders      gpu.cc and the shaders on this PC's GPU against scalar code
+#   run.sh shaders      gpu.cc and the shaders on this PC's GPU against scalar code; PASSES=100 measures the sleep before soon() longer
 #   run.sh arm          kernels.h, softmax and word search against scalar code, on an emulated Cortex-A710
 #   run.sh sim          accepted tokens per pass of chat.h with a made-up language, next to the version BASE (default c239fe8)
 #   run.sh brake        the decision between Samsung's brake and heat (brake.h), on made-up series of passes
@@ -104,6 +104,7 @@ prove() {
   try sim chat.h 's/sees\[n\] = (i ? sees\[up\] : 0)/sees[n] = (i ? sees[up] : 0) | (n > 5 ? 2 : 0)/' "chat.h: a guess sees a stranger"
   try sim chat.h 's/e_.moveSlot(base_ + at, base_ + depth);//' "chat.h: accepted tokens stay in their slots"
   try brake brake.h 's/last < 0.105/last < 0.140/' "brake.h: heat that comes in steps taken for the brake"
+  try shaders gpu.cc 's/whole && timed_ == job && extra > 0/extra > 0/' "gpu.cc: sleeps longer after a pass of another job"
   [ $missed = 0 ] && echo "prove: every break was found"
 }
 
