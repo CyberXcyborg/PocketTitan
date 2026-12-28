@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- In one colour: the T ends above the pocket, or the two would run together -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M31.5,32.7 L76.5,32.7 L75.3,48.7 L63.2,48.7 L62.4,70.4 L54.0,75.3 L45.6,70.4 L44.8,48.7 L32.7,48.7 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M43.2 67V39.3H41.5Q38.5 39.3 36.8 39.5Q35.1 39.8 34.3 40.7Q33.5 41.5 33.3 43.3L32.2 50.9H25V34H83V50.9H75.8L74.8 43.3Q74.6 41.5 73.8 40.7Q73 39.8 71.2 39.5Q69.5 39.3 66.5 39.3H64.8V67Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M0 70H108V108H0Z" />
 </vector>

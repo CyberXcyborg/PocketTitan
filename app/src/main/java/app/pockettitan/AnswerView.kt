@@ -5,26 +5,23 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.os.SystemClock
 import android.text.Layout
-import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.CharacterStyle
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
+import android.text.style.LineHeightSpan
 import android.text.style.QuoteSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
-import android.text.style.UpdateAppearance
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -37,17 +34,10 @@ import android.widget.TableRow
 import android.widget.TextView
 import kotlin.math.roundToInt
 
-/**
- * An answer in Markdown. New words arrive in the colours of hot titanium and cool down to the colour of the text, so a
- * fast engine leaves a long trail. Only the last block is read and set again when something is added.
- */
+/** An answer in Markdown. Only the last block is read and set again when something is added. */
 @SuppressLint("ViewConstructor")
 class AnswerView(context: Context) : LinearLayout(context) {
-    private val head = context.getColor(R.color.head)
     private val dim = context.getColor(R.color.dim)
-    private val slab = context.getColor(R.color.slab)
-    private val mono = resources.getFont(R.font.ubuntu_sans_mono)
-    private val tints = resources.getIntArray(R.array.hot) + context.getColor(R.color.text)
 
     private val source = StringBuilder()
     private var last: View? = null // the view of the last block
@@ -60,22 +50,19 @@ class AnswerView(context: Context) : LinearLayout(context) {
     fun write(text: String) {
         source.append(text)
         read(open = true)
-        cool()
     }
 
-    /** Shows [text] at once and cold, or, without it, ends the answer that was written. */
+    /** Shows [text], or, without it, ends the answer that was written. */
     fun finish(text: String = "") {
         source.append(text)
-        read(open = false, cold = text.isNotEmpty())
-        cool()
+        read(open = false)
     }
 
-    private fun read(open: Boolean, cold: Boolean = false) {
-        writing = !cold
+    private fun read(open: Boolean) {
         for (b in blocks(source, block?.at ?: 0, open)) {
             if (b.at != block?.at) { above = block; last = null }
             val view = when (b) {
-                is Words -> (last as? TextView ?: context.words(17, 26, R.color.text).apply { selectable() }).also { set(it, b) }
+                is Words -> (last as? TextView ?: context.words(17, 26, R.color.ink).apply { setLineSpacing(0f, 1f); selectable() }).also { set(it, b) }
                 is Code -> (last as? CodeView ?: CodeView()).also { it.set(b) }
                 is Table -> (last as? TableView)?.takeIf { it.columns == b.rows[0].size } ?: TableView(b.rows[0].size)
                 is Break -> last as? Space ?: Space(context)
@@ -106,32 +93,33 @@ class AnswerView(context: Context) : LinearLayout(context) {
         if (view.tag != look) {
             view.tag = look
             val big = b.kind == Kind.HEADING && b.level < 4
-            view.typeface = resources.getFont(if (big) R.font.headline else R.font.text)
-            if (b.kind == Kind.HEADING && !big) view.setTypeface(view.typeface, Typeface.BOLD)
-            view.textSize = if (!big) 17f else if (b.level < 3) 22f else 19f
-            view.setTextColor(context.getColor(if (b.kind == Kind.HEADING || b.kind == Kind.FORMULA) R.color.head else R.color.text))
+            view.typeface = if (big) context.face(75, 800, 23) else context.face(weight = if (b.kind == Kind.HEADING) 700 else 400)
+            view.textSize = if (big) 23f else 17f
+            view.includeFontPadding = false
             view.setPadding(dp(SIDE), 0, dp(SIDE), 0)
             view.isAccessibilityHeading = b.kind == Kind.HEADING
         }
         val text = styled(b.text, bold = b.kind != Kind.HEADING)
+        val line = (view.textSize * if (b.kind == Kind.HEADING && b.level < 4) 28f / 23 else 26f / 17).roundToInt()
+        if (text.isNotEmpty()) text.setSpan(LineHeightSpan.Standard(line), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) // also for lines with code in them
         val step = dp(24)
         val margin = when (b.kind) {
-            Kind.ITEM -> Marker(b.marker, b.level * step, if (b.marker == "•") dp(18) else maxOf(dp(28), dp(10) * b.marker.length), dim)
+            Kind.ITEM -> Marker(b.marker, b.level * step, if (b.marker == "•") dp(18) else maxOf(dp(28), dp(10) * b.marker.length), context.face(weight = 700))
             Kind.QUOTE -> QuoteSpan(dim, dp(2), dp(14))
             Kind.FORMULA -> LeadingMarginSpan.Standard((b.level + 1) * step)
             Kind.HEADING -> null
             Kind.TEXT -> LeadingMarginSpan.Standard(b.level * step)
         }
         if (margin != null && text.isNotEmpty()) text.setSpan(margin, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        put(view, text)
+        view.text = text
     }
 
     private fun styled(s: Styled, bold: Boolean = true) = SpannableString(s.text).apply {
         for ((style, from, to) in s.ranges) for (span in when (style) {
-            Style.BOLD -> if (bold) listOf(StyleSpan(Typeface.BOLD), ForegroundColorSpan(head)) else emptyList()
+            Style.BOLD -> if (bold) listOf(StyleSpan(Typeface.BOLD)) else emptyList()
             Style.ITALIC -> listOf(StyleSpan(Typeface.ITALIC))
             Style.STRIKE -> listOf(StrikethroughSpan())
-            Style.CODE -> listOf(TypefaceSpan(mono), RelativeSizeSpan(.94f), ForegroundColorSpan(head))
+            Style.CODE -> listOf(TypefaceSpan(context.mono(88)), RelativeSizeSpan(.92f))
         }) { // with the space behind it: Android finds the right places to break a word only if both look the same
             val end = if (span is StyleSpan && s.text.getOrNull(to) == ' ') to + 1 else to
             setSpan(span, from, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -141,7 +129,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
     /** Code that fits into the screen: a long line goes on below. A drawing must keep its lines, so its letters get smaller. */
     private inner class CodeView : LinearLayout(context) {
         private val name = context.words(14, 20, R.color.dim)
-        private val text = context.words(14, 21, R.color.text, R.font.ubuntu_sans_mono)
+        private val text = context.words(14, 21, R.color.ink).apply { typeface = context.mono() }
         private val normal = text.textSize
         private val letter = text.paint.measureText("a".repeat(100)) / 100 // all are equally wide; the result is rounded up
         private val half = resources.displayMetrics.run { minOf(widthPixels, heightPixels) } / 2f
@@ -149,7 +137,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
 
         init {
             orientation = VERTICAL
-            setBackgroundColor(slab)
+            setBackgroundColor(context.getColor(R.color.slab))
             setPadding(0, dp(2), 0, dp(16))
             text.selectable()
             text.setPadding(dp(SIDE), 0, dp(SIDE), 0)
@@ -169,14 +157,14 @@ class AnswerView(context: Context) : LinearLayout(context) {
         fun set(b: Code) {
             name.text = b.language.replaceFirstChar { it.uppercase() }
             val picture = isDrawing(b.text)
-            put(text, SpannableString(b.text).apply {
+            text.text = SpannableString(b.text).apply {
                 for (r in COMMENT.findAll(b.text)) setSpan(ForegroundColorSpan(dim), r.range.first, r.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (!picture) for (r in LINE.findAll(b.text)) { // 3 letters, because code itself moves in by 2 or 4
                     val from = minOf((r.groupValues[1].length + 3) * letter, half)
                     setSpan(Rest(from.roundToInt(), letter.roundToInt(), dp(1), dim), r.range.first, r.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     if (r.value.length * letter > 2 * (half - dp(SIDE))) for (i in places(r.value).map { r.range.first + it }) setSpan(Place(letter.roundToInt()), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-            })
+            }
             drawing = if (picture) Layout.getDesiredWidth(text.text, text.paint) / text.textSize else 0f
         }
 
@@ -204,7 +192,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
         init {
             isHorizontalScrollBarEnabled = false
             isHorizontalFadingEdgeEnabled = true // shows that there is more
-            table.dividerDrawable = GradientDrawable().apply { setColor(slab); setSize(1, dp(1)) }
+            table.dividerDrawable = GradientDrawable().apply { setColor(context.getColor(R.color.line)); setSize(1, dp(1)) }
             table.showDividers = SHOW_DIVIDER_MIDDLE
             table.setPadding(dp(SIDE), 0, dp(SIDE), 0)
             addView(table)
@@ -213,7 +201,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
         fun set(b: Table) = b.rows.forEachIndexed { r, cells ->
             val row = table.getChildAt(r) as TableRow? ?: TableRow(context).also(table::addView)
             cells.forEachIndexed { c, cell ->
-                val view = row.getChildAt(c) as TextView? ?: context.words(15, 22, if (r == 0) R.color.head else R.color.text).apply {
+                val view = row.getChildAt(c) as TextView? ?: context.words(15, 22, R.color.ink).apply {
                     if (r == 0) setTypeface(typeface, Typeface.BOLD)
                     selectable()
                     setPadding(0, dp(10), if (c < columns - 1) gap else 0, dp(10))
@@ -223,7 +211,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
                 val text = styled(cell)
                 fun width(from: Int, to: Int) = Layout.getDesiredWidth(text, from, to, view.paint) / view.textSize
                 view.tag = Cell(cell, WORD.findAll(text).maxOfOrNull { width(it.range.first, it.range.last + 1) } ?: 0f, width(0, text.length))
-                put(view, text)
+                view.text = text
                 fitted = 0
                 requestLayout()
             }
@@ -258,47 +246,10 @@ class AnswerView(context: Context) : LinearLayout(context) {
         }
     }
 
-    // Hot words
-
-    private class Ink(var color: Int) : CharacterStyle(), UpdateAppearance {
-        override fun updateDrawState(p: TextPaint) { p.color = color }
-    }
-    private class Hot(val view: TextView, val from: Int, val to: Int, val born: Long, val ink: Ink)
-    private val hot = ArrayList<Hot>()
-    private val cooler = Runnable { cool() }
-    private var writing = false
-
-    /** Gives [view] its new text. What is longer than before counts as new. */
-    private fun put(view: TextView, text: SpannableString) {
-        val before = view.length()
-        view.setText(text, TextView.BufferType.SPANNABLE)
-        if (writing && text.length > before) hot += Hot(view, before, text.length, SystemClock.uptimeMillis(), Ink(tints[0]))
-    }
-
-    private fun cool() {
-        val now = SystemClock.uptimeMillis()
-        val each = hot.iterator()
-        while (each.hasNext()) {
-            val h = each.next()
-            val text = h.view.text as Spannable
-            val age = (now - h.born) / COOLING * (tints.size - 1)
-            val from = minOf(h.from, text.length)
-            val to = minOf(h.to, text.length)
-            if (age >= tints.size - 1 || from == to) { text.removeSpan(h.ink); each.remove(); continue }
-            h.ink.color = mix(tints[age.toInt()], tints[age.toInt() + 1], age % 1)
-            text.setSpan(h.ink, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        removeCallbacks(cooler)
-        if (hot.isNotEmpty()) postDelayed(cooler, 80) // while words come, they set the pace, so that there are no extra pictures to draw
-    }
-
     private companion object {
-        const val COOLING = 1400f // ms
         val WORD = Regex("""\S+""")
         val LINE = Regex("""(?m)^([ \t]*)\S.*$""")
         val COMMENT = Regex("""(?m)^\s*(#(?!include|define|if|endif|pragma)|//|--\s).*$""")
-        fun mix(a: Int, b: Int, part: Float) = Color.valueOf(a).components.zip(Color.valueOf(b).components) { x, y -> x + (y - x) * part }
-            .let { (r, g, b) -> Color.rgb(r, g, b) }
     }
 }
 
@@ -318,14 +269,14 @@ fun columnWidths(least: List<Float>, want: List<Float>, room: Float): List<Float
 }
 
 /** What stands before a list item, in the free space left of its text. */
-private class Marker(val sign: String, val indent: Int, val width: Int, val color: Int) : LeadingMarginSpan {
+private class Marker(val sign: String, val indent: Int, val width: Int, val face: Typeface) : LeadingMarginSpan {
     override fun getLeadingMargin(first: Boolean) = indent + width
     override fun drawLeadingMargin(c: Canvas, p: Paint, x: Int, dir: Int, top: Int, base: Int, bottom: Int, text: CharSequence, start: Int, end: Int, first: Boolean, l: Layout) {
         if (start != 0) return
-        val before = p.color
-        p.color = color
+        val before = p.typeface
+        p.typeface = face
         c.drawText(sign, (x + dir * indent).toFloat(), base.toFloat(), p)
-        p.color = before
+        p.typeface = before
     }
 }
 
@@ -363,17 +314,21 @@ private class Rest(val indent: Int, val gap: Int, val width: Int, val color: Int
     }
 }
 
-/** A button of nothing but its word. */
-fun Context.plainButton(label: String, color: Int, tap: (View) -> Unit) = Button(this, null, 0, android.R.style.Widget_DeviceDefault_Button_Borderless).apply {
+/** A button of nothing but its word, on the page or on the [cloth]. */
+fun Context.plainButton(label: String, size: Int, cloth: Boolean = false, tap: (View) -> Unit) = Button(this, null, 0, android.R.style.Widget_DeviceDefault_Button_Borderless).apply {
     text = label
     isAllCaps = false
-    typeface = Typeface.create(resources.getFont(R.font.text), Typeface.BOLD)
-    setTextColor(context.getColor(color))
+    letterSpacing = 0f
+    typeface = face(90, 700, size)
+    textSize = size.toFloat()
+    setTextColor(context.getColor(if (cloth) R.color.on_cloth else R.color.ink))
+    background = touch(if (cloth) R.color.pressed_cloth else R.color.pressed)
+    steady()
     minWidth = dp(48); minimumWidth = dp(48); minHeight = dp(48); minimumHeight = dp(48)
     setPadding(dp(12), 0, dp(12), 0)
     setOnClickListener(tap)
 }
 
-fun Context.copyButton(text: () -> CharSequence) = plainButton("Copy", R.color.dim) {
+fun Context.copyButton(text: () -> CharSequence) = plainButton("Copy", 14) {
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("PocketTitan", text().toString()))
-}.apply { textSize = 14f }
+}

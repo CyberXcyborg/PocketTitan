@@ -16,9 +16,12 @@ class MeterTest {
         val fast = run(3, 50) // 3 tokens in 60 ms are 50 per second
         assertTrue(fast.isNotEmpty() && fast.all { it.second == "50 tokens per second" })
         assertTrue(fast.zipWithNext().all { (a, b) -> b.first - a.first >= 500_000_000 })
-        assertEquals(50 / 60f, meter.heat, .03f)
+        assertEquals(50.0, meter.speed, .1)
         assertEquals("17 tokens per second", run(1, 100).last().second)
     }
+
+    @Test fun lettersGetWiderWithTheSpeed() =
+        assertEquals(listOf(50, 80, 100, 150, 150), listOf(0.0, 35.0, 60.0, 120.0, 200.0).map(::liveWidth))
 
     @Test fun saysAnsweringWhenNobodyCounts() {
         val meter = Meter()

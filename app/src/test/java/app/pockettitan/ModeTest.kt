@@ -13,6 +13,16 @@ class ModeTest {
     @Test fun totalWeighsByTokens() =
         assertEquals(10.0, total(listOf(Speed(90, 1.0, 6.0), Speed(10, 1.0, 4.0))).tokensPerSec, 1e-9)
 
+    @Test fun oneSecondEndsWithAWholeWord() {
+        val text = "The sky\nis blue because" // 22 letters
+        fun cut(speed: Double) = oneSecond(text, Speed(10, 0.0, 10 / speed))
+        assertEquals("The sky is", cut(5.0)) // 11 letters
+        assertEquals("The sky is blue", cut(8.0)) // 17 letters
+        assertEquals("The", cut(.1))
+        assertEquals("The sky is blue because", cut(30.0))
+        assertEquals("", oneSecond("", Speed(0, 0.0, 0.0)))
+    }
+
     @Test fun recipeOnlyFitsItsOwnModel() {
         val header = ByteArray(16384) { it.toByte() }
         val recipe = java.nio.ByteBuffer.allocate(60).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(12, 5000)

@@ -7,11 +7,8 @@ import android.app.ApplicationExitInfo
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Insets
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -21,12 +18,14 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
@@ -37,9 +36,10 @@ import android.widget.Space
 import android.widget.TextView
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class MainActivity : Activity() {
+open class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var engine: ChatEngine? = null
     private val prefs by lazy { getSharedPreferences("speed", MODE_PRIVATE) }
@@ -48,11 +48,11 @@ class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var scroll: ScrollView
     private lateinit var log: LinearLayout
-    private lateinit var shade: View
-    private lateinit var plate: LinearLayout
-    private lateinit var metal: Metal
+    private lateinit var strip: View // behind the bar at the top of the phone
+    private lateinit var cloth: LinearLayout // to write on
+    private lateinit var row: LinearLayout // the lower part of it
     private lateinit var input: EditText
-    private lateinit var status: TextView
+    private lateinit var status: Status
     private lateinit var action: Button
     private lateinit var send: Button
 
@@ -83,7 +83,7 @@ class MainActivity : Activity() {
 
     private fun start() {
         problem = if (model.exists()) null else "The model file is missing" to
-            "Copy the Gemma 4 E4B file to this place on the phone and name it model.litertlm. Then tap Try again.\n\n${model.parent}"
+            "1. Copy the Gemma 4 E4B file to this folder on the phone:\n`${model.parent}`\n2. Name it `${model.name}`\n3. Tap Try again."
         showAll()
         if (problem == null) background("Loading the model") { load() }
     }
@@ -135,18 +135,19 @@ class MainActivity : Activity() {
         engine = null
         prefs.edit().putString(TRYING, mode.name).commit()
         try {
-            return when (mode) {
-                Mode.TITAN -> TitanEngine(model, assets.open("e4b.recipe").use { it.readBytes() }, File(cacheDir, "shaders"))
-                else -> TurboEngine(model.path, cacheDir.path, mode)
-            }.also { engine = it }
+            return create(mode).also { engine = it }
         } finally {
             prefs.edit().remove(TRYING).commit()
         }
     }
 
+    protected open fun create(mode: Mode): ChatEngine = when (mode) {
+        Mode.TITAN -> TitanEngine(model, assets.open("e4b.recipe").use { it.readBytes() }, File(cacheDir, "shaders"))
+        else -> TurboEngine(model.path, cacheDir.path, mode)
+    }
+
     private fun load() {
         show("Loading the model")
-        runOnUiThread { glow(1f, 1500) }
         val start = System.nanoTime()
         val measured = Mode.entries.filter { prefs.contains(it.name) }.associateWith { prefs.getFloat(it.name, 0f) }
         var error: Throwable? = null
@@ -169,22 +170,22 @@ class MainActivity : Activity() {
 
     private fun speedTest() {
         val turn = add(Turn("Speed test", results = LinkedHashMap()), action)
-        glow(1f, 1500)
         background("Testing 1 of ${Mode.entries.size}", canStop = true) {
-            fun ask(e: ChatEngine, prompt: String, tokens: Int): Speed {
+            fun ask(e: ChatEngine, prompt: String, tokens: Int, answer: StringBuilder = StringBuilder()): Speed {
                 check(!stopped) { "Stopped" }
                 e.newChat(greedy = true, maxTokens = tokens)
-                return e.ask(prompt) { _, _ -> }
+                return e.ask(prompt) { text, _ -> answer.append(text) }
             }
             for (mode in Mode.entries) {
                 if (stopped) break
                 show("Testing ${mode.ordinal + 1} of ${Mode.entries.size}")
+                val answers = TEST_PROMPTS.map { StringBuilder() }
                 val speed = try {
                     val e = open(mode)
                     prefs.edit().putString(TRYING, mode.name).commit()
                     ask(e, "Say hello.", 16) // warm-up, not counted
-                    total(TEST_PROMPTS.map { prompt ->
-                        ask(e, prompt, 128).also {
+                    total(TEST_PROMPTS.zip(answers) { prompt, answer ->
+                        ask(e, prompt, 128, answer).also {
                             Log.i(TAG, "RUN ${mode.name} %.1f tok/s first=%.2fs n=%d ${e.lastDetails}"
                                 .format(it.tokensPerSec, it.firstTokenSec, it.tokens))
                         }
@@ -196,7 +197,8 @@ class MainActivity : Activity() {
                 if (stopped) { prefs.edit().remove(TRYING).commit(); break }
                 prefs.edit().putFloat(mode.name, speed.tokensPerSec.toFloat()).remove(TRYING).commit()
                 Log.i(TAG, "RESULT ${mode.name}: %.1f tokens/s, first token %.2f s".format(speed.tokensPerSec, speed.firstTokenSec))
-                runOnUiThread { turn.results!![mode] = speed; turn.view?.showResults(running = !stopped) }
+                val result = Result(speed, oneSecond(answers.reversed().joinToString(" ") { plain(it) }, speed)) // the question about the sky first
+                runOnUiThread { turn.results!![mode] = result; turn.view?.showResults(running = !stopped) }
             }
             if (stopped) runOnUiThread { turn.note = "Stopped"; turn.view?.restore(running = false) }
             load()
@@ -213,27 +215,33 @@ class MainActivity : Activity() {
             if (!stopped) try {
                 show("Reading your question")
                 val meter = Meter()
+                var shown = 0.0 // the speed that the letters have the width of
                 val s = (engine ?: error(problem?.toList().orEmpty().joinToString(". "))).ask(question) { text, tokens ->
                     val news = meter.add(tokens)
+                    val speed = meter.speed
                     runOnUiThread {
                         turn.answer.append(text)
                         turn.view?.write(text)
-                        glow?.cancel()
-                        metal.heat = maxOf(meter.heat, metal.heat - .05f)
-                        if (news != null) { status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE; status.text = news }
+                        if (news == null) return@runOnUiThread
+                        status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+                        status.text = news
+                        if (abs(speed - shown) >= 4) { shown = speed; status.wide = liveWidth(speed) } // not with every small change
                     }
                 }
                 Log.i(TAG, "CHAT %.1f tok/s first=%.2fs n=%d ${engine?.lastDetails}".format(s.tokensPerSec, s.firstTokenSec, s.tokens))
                 turn.note = if (s.tokens > 0) "%d tokens per second, started after %.1f s".format(s.tokensPerSec.roundToInt(), s.firstTokenSec) else ""
             } catch (e: Exception) {
                 Log.e(TAG, "ask", e)
-                turn.failed = true
-                turn.note = e.message ?: "The engine stopped and gave no reason. Start a new chat."
+                turn.failed = !stopped // Google's engine ends with an error when it is told to stop
+                turn.note = (e.message?.ifBlank { null } ?: "The engine stopped and gave no reason").trim().removeSuffix(".") + "."
             }
             if (stopped) turn.note = "Stopped"
             runOnUiThread {
+                if (turn.failed && problem == null) {
+                    turn.note += " Start a new chat, then send the question again."
+                    if (input.text.isEmpty()) { input.setText(question); turn.note += " It is still in the text field." }
+                }
                 turn.view?.finish()
-                if (turn.failed && input.text.isEmpty()) input.setText(question) // to change it, or to send it in a new chat
             }
         }
     }
@@ -251,42 +259,60 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (--jobs > 0) return@runOnUiThread
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                glow(0f, 1400)
                 showState()
             }
         }
     }
-
-    /** The metal gets hotter or cools down. */
-    private fun glow(to: Float, ms: Long) {
-        glow?.cancel()
-        glow = ValueAnimator.ofFloat(metal.heat, to).setDuration(ms).apply { addUpdateListener { metal.heat = it.animatedValue as Float }; start() }
-    }
-    private var glow: ValueAnimator? = null
 
     // The screen
 
     /** The screen before the first question. */
     private fun startView() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(SIDE), dp(22), dp(SIDE), dp(14))
-        problem?.let { (title, text) ->
-            addView(words(28, 34, R.color.head, R.font.headline).apply { this.text = title; isAccessibilityHeading = true })
-            addView(words(17, 26, R.color.text).apply { this.text = text; setPadding(0, dp(12), 0, 0); selectable() })
-            return@apply
+        setPadding(0, dp(14), 0, dp(10))
+        val wrong = problem
+        val height = windowManager.currentWindowMetrics.bounds.height() / resources.displayMetrics.density
+        addView(if (wrong != null) Fitted(context, wrong.first)
+            else Fitted(context, "Nothing you write can leave this phone", top = 104f, budget = minOf(300f, .36f * height)))
+        addView(AnswerView(context).apply {
+            finish(wrong?.second ?: ("Gemma 4 E4B answers here, inside the phone. The app has no internet access." +
+                if (google) "\n\nPocketTitan's own engine did not start, so Google's slower one answers. A speed test tries them all again." else ""))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        if (wrong != null) return@apply
+        addView(Space(context), LinearLayout.LayoutParams(-1, dp(8), 1f))
+        addView(Examples())
+    }
+
+    /** Questions to tap. All have the same size, and each has letters so wide that it fills its line. */
+    private inner class Examples : LinearLayout(this@MainActivity) {
+        private var room = 0
+
+        init {
+            orientation = VERTICAL
+            for (example in EXAMPLES) addView(words(18, 24, R.color.ink, 75, 600).apply {
+                text = example
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(48)
+                setPadding(dp(SIDE), dp(10), dp(SIDE), dp(10))
+                background = touch(R.color.pressed)
+                setOnClickListener { if (jobs == 0 || !canStop) ask(example, this) }
+            })
         }
-        addView(words(17, 26, R.color.dim).apply {
-            text = "Gemma 4 E4B runs inside this phone. The app has no internet access, so nothing you write can leave it." +
-                if (google) "\n\nPocketTitan's own engine did not start, so Google's slower one answers. A speed test tries them all again." else ""
-        })
-        addView(Space(context), LinearLayout.LayoutParams(-1, dp(28), 1f))
-        for (example in EXAMPLES) addView(words(28, 34, R.color.text, R.font.headline).apply {
-            text = example
-            setPadding(0, dp(9), 0, dp(9))
-            setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
-                intArrayOf(resources.getIntArray(R.array.hot)[5], getColor(R.color.text))))
-            setOnClickListener { if (jobs == 0 || !canStop) ask(example, this) }
-        })
+
+        override fun onMeasure(w: Int, h: Int) {
+            val now = MeasureSpec.getSize(w) - 2 * dp(SIDE) - dp(1)
+            if (now != room) { room = now; fit() }
+            super.onMeasure(w, h)
+        }
+
+        private fun fit() {
+            val size = generateSequence(18f) { it - .25f }.takeWhile { it >= 16 }.find { size -> EXAMPLES.all { measure(it, 50, 600, 18) * sp(size) <= room } }
+            for (i in EXAMPLES.indices) (getChildAt(i) as TextView).run {
+                textSize = size ?: 18f
+                fun wide(width: Int) = measure(EXAMPLES[i], width, 600, 18) * textSize
+                typeface = face(if (size == null) 75 else stretch(wide(50), wide(100), wide(150), room.toFloat()).toInt(), 600, 18)
+            }
+        }
     }
 
     private fun showAll() {
@@ -324,42 +350,68 @@ class MainActivity : Activity() {
 
     /** The last turn is at least as high as the screen, so that its question can stand at the top. */
     private fun fit() {
-        val now = (scroll.height - scroll.paddingTop - scroll.paddingBottom).coerceAtLeast(0)
+        val now = space()
         log.getChildAt(log.childCount - 1)?.minimumHeight = if (turns.isEmpty()) now + lift else now // the first screen stands still behind the keyboard
         if (room != now && !touched && turns.isNotEmpty()) pin() // the keyboard came or went
         room = now
     }
     private var room = 0
+    private fun space() = (scroll.height - scroll.paddingTop - scroll.paddingBottom).coerceAtLeast(0)
 
     private fun pin() = scroll.post {
         val top = log.getChildAt(log.childCount - 1).top
         if (ValueAnimator.areAnimatorsEnabled()) scroll.smoothScrollTo(0, top) else scroll.scrollTo(0, top)
     }
 
-    private fun show(text: String) = runOnUiThread { status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; status.text = text }
+    private fun show(text: String) = runOnUiThread { status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; status.text = text; status.wide = 50 }
 
     private fun showState() {
         val busy = jobs > 0
-        val stop = busy && canStop
-        status.visibility = if (busy) View.VISIBLE else View.GONE
-        action.visibility = if (busy) View.GONE else View.VISIBLE
-        action.text = if (problem != null) "Try again" else if (turns.isEmpty()) "Speed test" else "New chat"
-        send.text = if (stop) "Stop" else "Send"
-        send.isEnabled = stop || problem == null && input.text.isNotBlank()
-        input.isEnabled = problem == null
-        input.hint = if (turns.isEmpty() && problem == null) "Write a question, or tap one above" else "Write a question"
+        val wrong = problem != null // then there is nothing to write, only to try again
+        val word = if (wrong) "Try again" else if (busy && canStop) "Stop" else "Send"
+        val ready = word != "Send" || input.text.isNotBlank()
+        status.visibility = if (busy && !wrong) View.VISIBLE else View.GONE
+        action.visibility = if (busy || wrong) View.GONE else View.VISIBLE
+        action.text = if (turns.isEmpty()) "Speed test" else "New chat"
+        input.visibility = if (wrong) View.GONE else View.VISIBLE
+        input.hint = if (turns.isEmpty()) "Write a question, or tap one above" else if (word == "Stop") "Write the next question" else "Write a question"
+        row.setPadding(row.paddingLeft, if (wrong) dp(20) else 0, row.paddingRight, 0)
+        shape(if (ready) SHAPES.lastIndex else 0, slowly = word == "Send" && send.text == "Send")
+        send.text = word
+        send.isEnabled = ready
     }
 
-    private fun act() {
-        if (problem != null) {
-            prefs.edit().clear().commit() // engines that failed get another chance
+    /** "Send" gets wide and heavy when there is something to send. */
+    private fun shape(to: Int, slowly: Boolean) {
+        if (to == goal && slowly) return
+        goal = to
+        growing?.cancel()
+        fun set(n: Int) { shape = n; send.typeface = SHAPES[n].let { (width, weight) -> face(width, weight, 24) } }
+        if (!slowly) return set(to)
+        growing = ValueAnimator.ofInt(shape, to).setDuration(120).apply {
+            interpolator = LinearInterpolator()
+            addUpdateListener { if (it.animatedValue != shape) set(it.animatedValue as Int) }
             start()
-        } else if (turns.isEmpty()) speedTest() else {
+        }
+    }
+    private var shape = 0
+    private var goal = 0
+    private var growing: ValueAnimator? = null
+
+    private fun act() {
+        if (turns.isEmpty()) speedTest() else {
             turns.clear()
             showAll()
             scroll.scrollTo(0, 0)
             background("") { engine?.newChat() }
         }
+    }
+
+    private fun send() {
+        if (problem != null) {
+            prefs.edit().clear().commit() // engines that failed get another chance
+            start()
+        } else if (jobs > 0 && canStop) { stopped = true; engine?.stop() } else ask(input.text.toString().trim(), input)
     }
 
     private fun buildScreen() {
@@ -376,77 +428,67 @@ class MainActivity : Activity() {
         log.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (follow && bottom - top != oldBottom - oldTop) { following = true; scroll.scrollTo(0, bottom); following = false }
         }
-        shade = View(this).apply {
-            val ground = getColor(R.color.ground)
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(ground, ground, ground and 0xFFFFFF))
-        }
-        metal = Metal(this)
+        strip = View(this).apply { setBackgroundColor(getColor(R.color.page)) }
         input = EditText(this).apply {
             background = null
-            typeface = resources.getFont(R.font.text)
+            typeface = face(size = 18)
             textSize = 18f
-            setTextColor(getColor(R.color.on_plate))
-            setHintTextColor(getColor(R.color.on_plate_dim))
-            highlightColor = 0x40000000
+            lineHeight = (textSize * 26 / 18).roundToInt()
+            steady()
+            setTextColor(getColor(R.color.on_cloth))
+            setHintTextColor(getColor(R.color.on_cloth_dim))
+            highlightColor = 0x40FFFFFF
             maxLines = 5
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI // or a phone held sideways shows nothing but the text field
             setPadding(dp(SIDE), dp(20), dp(SIDE), dp(8))
-            textCursorDrawable = GradientDrawable().apply { setColor(Color.BLACK); setSize(dp(2), 0) }
-            listOf(textSelectHandle, textSelectHandleLeft, textSelectHandleRight).forEach { it?.mutate()?.setTint(Color.BLACK) }
+            textCursorDrawable = GradientDrawable().apply { setColor(getColor(R.color.on_cloth)); setSize(dp(2), 0) }
+            listOf(textSelectHandle, textSelectHandleLeft, textSelectHandleRight).forEach { it?.mutate()?.setTint(getColor(R.color.on_cloth)) }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                 override fun afterTextChanged(s: Editable) { moving(); showState() }
             })
         }
-        status = words(16, 22, R.color.on_plate).apply {
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(12), 0, 0, 0)
+        status = Status(this).apply { setPadding(dp(12), 0, 0, 0) }
+        action = plainButton("", 17, cloth = true) { act() }
+        send = plainButton("", 24, cloth = true) { send() }.apply {
+            setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(getColor(R.color.on_cloth), getColor(R.color.on_cloth_dim))))
         }
-        action = plainButton("", R.color.on_plate) { act() }.apply { textSize = 16f }
-        send = plainButton("Send", R.color.on_plate) {
-            if (jobs > 0 && canStop) { stopped = true; engine?.stop() } else ask(input.text.toString().trim(), input)
-        }.apply {
-            textSize = 16f
-            setPadding(dp(24), 0, dp(24), 0)
-            val states = arrayOf(intArrayOf(android.R.attr.state_enabled), intArrayOf())
-            setTextColor(ColorStateList(states, intArrayOf(0xFFE4E3E0.toInt(), getColor(R.color.on_plate_dim))))
-            val shape = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); color = ColorStateList(states, intArrayOf(Color.BLACK, 0x1F000000)) }
-            background = RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null)
+        row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(SIDE) - dp(12), 0, dp(SIDE) - dp(12), 0)
+            addView(FrameLayout(context).apply { // only one of them is there at a time
+                addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL))
+                addView(action, FrameLayout.LayoutParams(-2, -2))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(send)
         }
-        plate = LinearLayout(this).apply {
+        cloth = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = metal
+            setBackgroundColor(getColor(R.color.cloth))
             isClickable = true // so that nothing under it gets the taps
             addView(input, LinearLayout.LayoutParams(-1, -2))
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(SIDE) - dp(12), 0, dp(SIDE), 0)
-                addView(FrameLayout(context).apply { // only one of them is there at a time
-                    addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL))
-                    addView(action, FrameLayout.LayoutParams(-2, -2))
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(send, LinearLayout.LayoutParams(-2, dp(48)))
-            })
+            addView(row)
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> post { place() } } // not now, while the layout is being made
         }
         root = FrameLayout(this).apply {
-            setBackgroundColor(getColor(R.color.ground))
+            setBackgroundColor(getColor(R.color.page))
             addView(scroll)
-            addView(shade, FrameLayout.LayoutParams(-1, 0))
-            addView(plate, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            addView(strip, FrameLayout.LayoutParams(-1, 0))
+            addView(cloth, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             setOnApplyWindowInsetsListener { _, insets ->
                 bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 lift = maxOf(0, insets.getInsets(WindowInsets.Type.ime()).bottom - bars.bottom)
                 place()
                 WindowInsets.CONSUMED
             }
-            setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_STOP) { // the plate rides on the keyboard
+            setWindowInsetsAnimationCallback(object : WindowInsetsAnimation.Callback(DISPATCH_MODE_STOP) { // the cloth rides on the keyboard
                 private var way = 0
                 private var shift = 0 // of the text, whose end stays in sight if it was
                 private var end = false
-                private fun move(part: Float) { plate.translationY = way * (1 - part); log.translationY = shift * (1 - part) }
+                private fun move(part: Float) { cloth.translationY = way * (1 - part); log.translationY = shift * (1 - part) }
                 override fun onPrepare(animation: WindowInsetsAnimation) {
                     way = lift
                     shift = scroll.scrollY
@@ -473,32 +515,47 @@ class MainActivity : Activity() {
         }
         actionBar?.hide()
         setContentView(root)
+        var waits = 0
+        root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            /** The first picture waits until everything has its place, which takes three layouts. */
+            override fun onPreDraw(): Boolean {
+                val placed = scroll.paddingBottom == cloth.height + lift && room == space() && !root.isLayoutRequested
+                if (!placed && waits++ < 20) { root.postInvalidateOnAnimation(); return false }
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
         val light = if (resources.configuration.isNightModeActive) 0 else APPEARANCE_LIGHT_STATUS_BARS
-        window.insetsController?.setSystemBarsAppearance(light or APPEARANCE_LIGHT_NAVIGATION_BARS, APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS)
+        window.insetsController?.setSystemBarsAppearance(light, APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS)
     }
 
     private var bars = Insets.NONE
-    private var lift = 0 // of the plate, for the keyboard
+    private var lift = 0 // of the cloth, for the keyboard
 
     /** Puts everything where the bars of the phone and the keyboard leave room. */
     private fun place() {
         val side = maxOf(bars.left, bars.right, (root.width - dp(680)) / 2)
-        plate.setPadding(side, 0, side, bars.bottom + dp(10)) // also over a keyboard, which hides the lowest part: so it moves without a jump
-        (plate.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != lift) { it.bottomMargin = lift; plate.requestLayout() } }
-        shade.layoutParams.let { val h = bars.top + dp(14); if (it.height != h) { it.height = h; shade.requestLayout() } }
-        scroll.setPadding(side, bars.top, side, plate.height + lift)
+        cloth.setPadding(side, 0, side, bars.bottom + dp(10)) // also over a keyboard, which hides the lowest part: so it moves without a jump
+        (cloth.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != lift) { it.bottomMargin = lift; cloth.requestLayout() } }
+        strip.layoutParams.let { if (it.height != bars.top) { it.height = bars.top; strip.requestLayout() } }
+        scroll.setPadding(side, bars.top, side, cloth.height + lift)
     }
 
     override fun onConfigurationChanged(new: Configuration) {
         super.onConfigurationChanged(new)
-        if (new.diff(config) and (ActivityInfo.CONFIG_UI_MODE or ActivityInfo.CONFIG_FONT_SCALE or ActivityInfo.CONFIG_DENSITY) == 0) return
+        if (new.diff(config) and (ActivityInfo.CONFIG_UI_MODE or ActivityInfo.CONFIG_FONT_SCALE or ActivityInfo.CONFIG_DENSITY) == 0) {
+            if (turns.isEmpty()) showAll() // its big letters depend on the height
+            return
+        }
         val text = input.text
         val said = status.text
+        val wide = status.wide
         val place = scroll.scrollY
         buildScreen()
         input.setText(text)
         input.setSelection(text.length)
         status.text = said
+        status.wide = wide
         showAll()
         scroll.post { scroll.scrollTo(0, place) }
     }
@@ -520,10 +577,11 @@ class MainActivity : Activity() {
     private companion object {
         const val TAG = "PocketTitan"
         const val TRYING = "trying"
+        val SHAPES = listOf(75 to 500, 90 to 600, 110 to 700, 125 to 800) // of the word Send: width and weight
         val EXAMPLES = listOf(
             "Why does titanium change color when it gets hot?",
             "Write a Python function that checks a password",
-            "Compare TCP and UDP in a table",
+            "Compare TCP and UDP in a short table",
             "Plan three dinners with eggs and rice",
         )
         val TEST_PROMPTS = listOf(

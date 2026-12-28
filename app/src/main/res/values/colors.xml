@@ -1,42 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ground">#E4E3E0</color>
-    <color name="slab">#D3D1CD</color>
-    <color name="head">#000000</color>
-    <color name="text">#2B2927</color>
-    <color name="dim">#585551</color>
-    <color name="plate">#A5A19B</color>
-    <color name="plate_edge">#CBC7C1</color>
-    <color name="on_plate">#000000</color>
-    <color name="on_plate_dim">#33312F</color>
-    <!-- New words: oxide on titanium, thick to thin, made light or dark enough to read -->
-    <array name="hot">
-        <item>#0059A1</item>
-        <item>#384DAC</item>
-        <item>#6B3E96</item>
-        <item>#813E60</item>
-        <item>#814800</item>
-        <item>#7A4E00</item>
-        <item>#715200</item>
-        <item>#695530</item>
-    </array>
-    <!-- The same oxide in its true colours, on the plate: calculated from how a thin film reflects daylight, 62 to 0 nm -->
-    <array name="oxide">
-        <item>#FF46779C</item>
-        <item>#FF376996</item>
-        <item>#FF2E588D</item>
-        <item>#FF344681</item>
-        <item>#FF433671</item>
-        <item>#FF55305D</item>
-        <item>#FF653A44</item>
-        <item>#FF734C2C</item>
-        <item>#FF7E5E25</item>
-        <item>#FF876F39</item>
-        <item>#FF8E7C52</item>
-        <item>#FF948768</item>
-        <item>#D79A8F79</item>
-        <item>#8C9F988A</item>
-        <item>#3CA39D95</item>
-        <item>#00A5A19B</item>
-    </array>
+    <!-- A pocket: the page is the lining, and you write on the cloth -->
+    <color name="page">#BCD6EA</color>
+    <color name="ink">#4A0B1C</color>
+    <color name="dim">#6B2F42</color>
+    <color name="slab">#D5E5F2</color>
+    <color name="line">#8CB4D2</color>
+    <color name="cloth">#5A1023</color>
+    <color name="on_cloth">#E3EEF6</color>
+    <color name="on_cloth_dim">#CDA9B4</color>
+    <!-- Only for the words that say what the engine does -->
+    <color name="live">#F2A93B</color>
+    <color name="pressed">#294A0B1C</color>
+    <color name="pressed_cloth">#29E3EEF6</color>
+    <color name="marked">#404A0B1C</color>
 </resources>

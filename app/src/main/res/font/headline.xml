@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- FLAR and VOLM: the letters widen at their ends, as if cut into metal -->
-<font-family xmlns:android="http://schemas.android.com/apk/res/android">
-    <font android:font="@font/commissioner" android:fontWeight="400" android:fontStyle="normal" android:fontVariationSettings="'wght' 760, 'FLAR' 100, 'VOLM' 100" />
-</font-family>
