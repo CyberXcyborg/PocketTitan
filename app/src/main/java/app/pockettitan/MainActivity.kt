@@ -542,7 +542,9 @@ open class MainActivity : Activity() {
         val side = maxOf(bars.left, bars.right, (root.width - dp(680)) / 2)
         cloth.setPadding(side, 0, side, bars.bottom + dp(8)) // also over a keyboard, which hides the lowest part: so it moves without a jump
         (cloth.layoutParams as FrameLayout.LayoutParams).let { if (it.bottomMargin != lift) { it.bottomMargin = lift; cloth.requestLayout() } }
-        val top = bars.top + dp(56)
+        val bare = low && lift > 0 // no room for a title beside the keyboard
+        val top = bars.top + if (bare) 0 else dp(56)
+        for (i in 0 until strip.childCount) strip.getChildAt(i).alpha = if (bare) 0f else 1f
         val used = top + lift + cloth.paddingBottom + (if (status.visibility == View.VISIBLE) status.height else 0) + dp(8) + input.paddingTop + input.paddingBottom
         val lines = ((root.height - used) / input.lineHeight).coerceIn(1, 5) // or the button leaves the screen
         if (input.maxLines != lines) input.maxLines = lines
