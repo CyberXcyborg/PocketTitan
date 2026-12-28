@@ -11,6 +11,7 @@ import android.widget.TextView
 class Turn(val title: String, val results: MutableMap<Mode, Result>? = null) {
     val answer = StringBuilder()
     var note = ""
+    var done = false
     var failed = false // then the note says why, and what to do
     var view: TurnView? = null
 }
@@ -47,22 +48,21 @@ class TurnView(context: Context, private val turn: Turn) : LinearLayout(context)
     /** Shows the note after the last word. */
     fun finish() {
         if (turn.results == null) answer.finish()
-        if (turn.failed) addView(AnswerView(context).apply {
-            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
-            finish("### The answer stopped here\n\n${turn.note}")
-        }, indexOfChild(foot), below(if (turn.answer.isEmpty()) 0 else 28))
-        else note.text = turn.note
         copy.visibility = if (turn.answer.isEmpty()) GONE else VISIBLE
         foot.visibility = VISIBLE
+        if (!turn.failed) { note.text = turn.note; return } // after it is visible, or TalkBack does not read it out
+        val error = AnswerView(context).apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+        addView(error, indexOfChild(foot), below(if (turn.answer.isEmpty()) 0 else 28))
+        error.finish("### The answer stopped here\n\n${turn.note}")
     }
 
     /** Shows at once what the turn has so far. */
-    fun restore(running: Boolean) {
-        if (turn.results != null) showResults(running) else if (turn.answer.isNotEmpty()) answer.finish(turn.answer.toString())
-        if (!running) finish()
+    fun restore() {
+        if (turn.results != null) showResults() else if (turn.answer.isNotEmpty()) answer.finish(turn.answer.toString())
+        if (turn.done) finish()
     }
 
-    fun showResults(running: Boolean) {
+    fun showResults() {
         val results = turn.results ?: return
         fun text(words: String, size: Int, line: Int, color: Int, space: Int) = answer.addView(context.words(size, line, color).apply {
             text = words
@@ -70,7 +70,7 @@ class TurnView(context: Context, private val turn: Turn) : LinearLayout(context)
         }, below(space))
         answer.removeAllViews()
         text("Five engines run the same model and get the same questions. You see how much each one writes in one second.", 17, 26, R.color.ink, 0)
-        val now = Mode.entries.find { it !in results }.takeIf { running }
+        val now = Mode.entries.find { it !in results }.takeIf { !turn.done }
         for (mode in Mode.entries) answer.addView(engine(mode, results[mode], mode == now), below(20))
         text("The numbers are tokens per second. A token is a short word or a part of a longer one. Guessing ahead means: " +
             "a small model guesses the next words, and the big model checks them.", 14, 20, R.color.dim, 20)
@@ -103,7 +103,8 @@ class TurnView(context: Context, private val turn: Turn) : LinearLayout(context)
         if (!long) view.selectable() else {
             view.maxLines = 6
             view.ellipsize = TextUtils.TruncateAt.END
-            view.setOnClickListener { view.maxLines = Int.MAX_VALUE; view.setOnClickListener(null); view.selectable() }
+            view.background = context.touch(R.color.pressed)
+            view.setOnClickListener { view.maxLines = Int.MAX_VALUE; view.setOnClickListener(null); view.background = null; view.selectable() }
         }
         return view
     }

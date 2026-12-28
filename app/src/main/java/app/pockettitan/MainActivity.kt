@@ -12,7 +12,12 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
+import android.text.Spannable
+import android.text.Spanned
 import android.text.TextWatcher
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.LineHeightSpan
+import android.text.style.TypefaceSpan
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -165,7 +170,7 @@ open class MainActivity : Activity() {
             }
         }
         problem = "The model did not load" to (error?.message ?: "Every engine failed its last speed test.") + "\n\nTap Try again. If that does not help, restart the phone."
-        runOnUiThread { showAll() }
+        runOnUiThread { showAll(); pin() }
     }
 
     private fun speedTest() {
@@ -198,9 +203,13 @@ open class MainActivity : Activity() {
                 prefs.edit().putFloat(mode.name, speed.tokensPerSec.toFloat()).remove(TRYING).commit()
                 Log.i(TAG, "RESULT ${mode.name}: %.1f tokens/s, first token %.2f s".format(speed.tokensPerSec, speed.firstTokenSec))
                 val result = Result(speed, oneSecond(answers.reversed().joinToString(" ") { plain(it) }, speed)) // the question about the sky first
-                runOnUiThread { turn.results!![mode] = result; turn.view?.showResults(running = !stopped) }
+                runOnUiThread { turn.results!![mode] = result; turn.view?.showResults() }
             }
-            if (stopped) runOnUiThread { turn.note = "Stopped"; turn.view?.restore(running = false) }
+            runOnUiThread {
+                if (stopped) { turn.note = "Stopped"; turn.done = true; turn.view?.restore() }
+                canStop = false // only the test can be stopped, not what comes now
+                showState()
+            }
             load()
             Log.i(TAG, "TUNE DONE")
         }
@@ -212,11 +221,17 @@ open class MainActivity : Activity() {
         input.clearFocus()
         val turn = add(Turn(question), from)
         background("Reading your question", canStop = true) {
+            if (problem != null) return@background runOnUiThread { // it was sent while the model was loading
+                turns -= turn
+                input.text.insert(0, if (input.text.isEmpty()) question else "$question\n")
+                showAll()
+                pin()
+            }
             if (!stopped) try {
                 show("Reading your question")
                 val meter = Meter()
                 var shown = 0.0 // the speed that the letters have the width of
-                val s = (engine ?: error(problem?.toList().orEmpty().joinToString(". "))).ask(question) { text, tokens ->
+                val s = (engine ?: error("")).ask(question) { text, tokens ->
                     val news = meter.add(tokens)
                     val speed = meter.speed
                     runOnUiThread {
@@ -237,10 +252,11 @@ open class MainActivity : Activity() {
             }
             if (stopped) turn.note = "Stopped"
             runOnUiThread {
-                if (turn.failed && problem == null) {
+                if (turn.failed) {
                     turn.note += " Start a new chat, then send the question again."
                     if (input.text.isEmpty()) { input.setText(question); turn.note += " It is still in the text field." }
                 }
+                turn.done = true
                 turn.view?.finish()
             }
         }
@@ -266,7 +282,7 @@ open class MainActivity : Activity() {
 
     // The screen
 
-    /** The screen before the first question. */
+    /** The screen before the first question, or what is wrong. */
     private fun startView() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(14), 0, dp(10))
@@ -277,6 +293,10 @@ open class MainActivity : Activity() {
         addView(AnswerView(context).apply {
             finish(wrong?.second ?: ("Gemma 4 E4B answers here, inside the phone. The app has no internet access." +
                 if (google) "\n\nPocketTitan's own engine did not start, so Google's slower one answers. A speed test tries them all again." else ""))
+            val text = (getChildAt(0) as? TextView)?.text as? Spannable
+            val path = text?.indexOf(model.parent!!) ?: -1
+            if (path >= 0) for (span in listOf(TypefaceSpan(mono(75)), AbsoluteSizeSpan(sp(14f).roundToInt()), LineHeightSpan.Standard(sp(21f).roundToInt())))
+                text!!.setSpan(span, path, path + model.parent!!.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         if (wrong != null) return@apply
         addView(Space(context), LinearLayout.LayoutParams(-1, dp(8), 1f))
@@ -317,8 +337,8 @@ open class MainActivity : Activity() {
 
     private fun showAll() {
         log.removeAllViews()
-        if (turns.isEmpty()) log.addView(startView())
-        for (turn in turns) log.addView(TurnView(this, turn).apply { restore(running = jobs > 0 && turn === turns.last()) })
+        for (turn in turns) log.addView(TurnView(this, turn).apply { restore() })
+        if (turns.isEmpty() || problem != null) log.addView(startView())
         fit()
         showState()
     }
@@ -330,7 +350,7 @@ open class MainActivity : Activity() {
         turns += turn
         val view = TurnView(this, turn)
         log.addView(view)
-        view.showResults(running = true)
+        view.showResults()
         touched = false
         follow = false
         fit()

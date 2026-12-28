@@ -19,7 +19,7 @@ dinners="Plan three dinners with eggs and rice"
 tcp="Compare TCP and UDP in a short table"
 landlord="My landlord wants to raise the rent by 18 percent from March. I have lived here for four years and the contract says nothing about it. Write him a short"
 states="first;;both;1
-loading;--ez loading true;both;1
+loading;--ei loading 60000;both;1
 google;--es fail own;light;1
 reading;--es ask '$dinners' --ei hold -1;both;1
 live;--es ask '$titanium' --ei hold 460;both;1
@@ -35,6 +35,11 @@ missing;--es fail missing;both;1
 notloaded;--es fail load;light;1
 testing;--es tap 'Speed test' --ei hold -1;both;1
 tested;--es tap 'Speed test' --es fail test --ef rate 43.4;both;1
+testbroke;--es tap 'Speed test' --es fail later;light;1
+teststopped;--es tap 'Speed test' --ei hold -1 --es then Stop;light;1
+queued;--es ask '$dinners' --ei loading 600 --es fail first;light;1
+again;--es ask '$dinners' --ei loading 600 --es fail first --es then 'Try again';light;1
+reopened;--es ask '$landlord and polite letter that asks for the reason, and tell me what I can do if he does not answer. The flat has two rooms and I pay 640 euros.' --ef rate 400 --es then 'My landlord';light;1
 keys;--es ask '$titanium' --ei hold 150 --es draft 'Can I do this at home with a gas flame';both;1
 short;--es ask Hi --ef rate 400;light;1
 long;--es ask '$landlord' --ef rate 400;both;1
@@ -123,7 +128,7 @@ while IFS=';' read -r -u3 name extras modes text first; do
         case $first in *rotation*) # the home screen and "wm density reset" both put it back
             for _ in $(seq 40); do shell "$first"; adb shell dumpsys window displays | grep -q mCurrentRotation=ROTATION_90 && break; sleep .5; done;; esac
         [ "$name" = "${name#*-}" ] || tidy # a new text size draws the bar again
-        case $name in stopped) sleep 5;; *live* | *keys | *error | answer | side-*) sleep 3;; esac
+        case $name in stopped | teststopped | again | queued | reopened) sleep 8;; *live* | *keys | *error | answer | side-*) sleep 3;; esac
         shot "$out/$name$([ $mode = dark ] && echo -dark || true).png"
         case $first in *density*) shell "wm density reset";; *rotation*) shell "wm user-rotation lock 0";; esac
         echo "$name $mode"
