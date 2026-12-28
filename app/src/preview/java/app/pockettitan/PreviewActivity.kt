@@ -4,20 +4,21 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import java.io.File
 import kotlin.math.roundToInt
 
 /**
  * The app with a pretend engine, to look at every state on an emulator. What it takes from the intent:
- * tap: a button to tap; then: another one, 3 s later; ask: questions to send, with | between them; draft: text to leave in the
- * input, with the keyboard open; loading: the model does not get ready;
+ * tap: the start of what to tap; then: another one, 3 s later; ask: questions to send, with | between them; draft: text to leave in the
+ * input, with the keyboard open; loading: an engine needs so many ms to load;
  * hold: stop writing after so many letters and wait, -1 already before the first; rate: tokens per second;
- * fail: "missing", "load", "own" (only our engine), "answer" or "test".
+ * fail: "missing", "load", "own" (only our engine), "first" (all of them, once), "later" (all after the first), "answer" or "test".
  */
 class PreviewActivity : MainActivity() {
     private val fail by lazy { intent.getStringExtra("fail") }
+    private var created = 0
 
     override fun onCreate(state: Bundle?) {
         getSharedPreferences("speed", MODE_PRIVATE).edit().clear().commit()
@@ -25,7 +26,9 @@ class PreviewActivity : MainActivity() {
         super.onCreate(state)
         val content = findViewById<View>(android.R.id.content)
         fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-        fun tap(label: String) = all(content).filterIsInstance<Button>().first { it.text.toString() == label }.performClick()
+        fun tap(label: String) { // as soon as it is there
+            all(content).filterIsInstance<TextView>().find { it.isClickable && it.text.startsWith(label) }?.performClick() ?: content.postDelayed({ tap(label) }, 200)
+        }
         content.post {
             val input = all(content).filterIsInstance<EditText>().first()
             intent.getStringExtra("tap")?.let(::tap)
@@ -45,8 +48,10 @@ class PreviewActivity : MainActivity() {
     }
 
     override fun create(mode: Mode): ChatEngine {
-        if (fail == "load" || fail == "own" && mode == Mode.TITAN) error("The GPU has not enough free memory.")
-        if (intent.getBooleanExtra("loading", false)) Thread.sleep(60_000)
+        Thread.sleep(intent.getIntExtra("loading", 0).toLong())
+        val before = created++
+        if (fail == "load" || fail == "own" && mode == Mode.TITAN || fail == "first" && before < Mode.entries.size || fail == "later" && before > 0)
+            error("The GPU has not enough free memory.")
         return Pretend(mode, intent.getFloatExtra("rate", 41f), intent.getIntExtra("hold", Int.MAX_VALUE), fail)
     }
 }
