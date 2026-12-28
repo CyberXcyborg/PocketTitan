@@ -3,7 +3,7 @@
         <activity
             android:name=".PreviewActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

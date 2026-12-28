@@ -109,7 +109,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
         while (edges.size > level + 1) edges.removeAt(edges.lastIndex)
         val margin = when (b.kind) {
             Kind.ITEM -> {
-                val room = if (b.marker == "•") context.sp(18f) else maxOf(context.sp(28f), context.measure(b.marker, 90, 700, 17) * view.textSize + context.sp(3f))
+                val room = view.textSize * if (b.marker == "•") 18f / 17 else maxOf(28f / 17, context.measure(b.marker, 90, 700, 17) + .4f)
                 Marker(b.marker, edges.last(), room.roundToInt(), context.face(weight = 700)).also { edges += it.getLeadingMargin(true) }
             }
             Kind.QUOTE -> QuoteSpan(dim, dp(2), dp(14))
@@ -119,6 +119,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
         }
         if (margin != null) text.setSpan(margin, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         view.text = text
+        view.contentDescription = if (b.kind == Kind.ITEM && b.marker != "•") "${b.marker} ${b.text.text}" else null // the number is only painted
     }
 
     /** Every line [height] pixels high, also one with code or an emoji in it. */
@@ -126,12 +127,12 @@ class AnswerView(context: Context) : LinearLayout(context) {
 
     private fun styled(s: Styled, bold: Boolean = true, width: Int = 90) = SpannableString(s.text).apply {
         for ((style, from, to) in s.ranges) for (span in when (style) {
-            Style.BOLD -> if (bold) listOf(StyleSpan(Typeface.BOLD)) else emptyList()
+            Style.BOLD -> if (bold) listOf(context.bold(width)) else emptyList()
             Style.ITALIC -> listOf(StyleSpan(Typeface.ITALIC))
             Style.STRIKE -> listOf(StrikethroughSpan())
-            Style.CODE -> listOf(TypefaceSpan(context.mono(width.coerceIn(62, 88))), RelativeSizeSpan(.92f))
+            Style.CODE -> listOf(TypefaceSpan(context.mono(width.coerceIn(62, 80))), RelativeSizeSpan(.92f))
         }) { // with the space behind it: Android finds the right places to break a word only if both look the same
-            val end = if (span is StyleSpan && s.text.getOrNull(to) == ' ') to + 1 else to
+            val end = if ((style == Style.BOLD || style == Style.ITALIC) && s.text.getOrNull(to) == ' ') to + 1 else to
             setSpan(span, from, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
@@ -159,7 +160,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(SIDE), 0, dp(SIDE) - dp(12), 0)
                 addView(name, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-                addView(context.copyButton { code.text })
+                addView(context.copyButton("Copy the code") { code.text })
             })
             addView(HorizontalScrollView(context).apply { // only a very wide drawing moves
                 isHorizontalScrollBarEnabled = false
@@ -221,7 +222,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
      */
     private inner class TableView(val columns: Int) : TableLayout(context) {
         private val gap = dp(if (columns < 4) 16 else 10)
-        private val ruler = TextPaint(context.words(15, 22, R.color.ink).paint)
+        private val ruler = context.words(15, 22, R.color.ink) // a view, because Android makes letters bolder there if the phone is set so
         private var rows = emptyList<List<Styled>>()
         private var cells = emptyList<List<Cell>>()
         private var step = 0
@@ -264,10 +265,10 @@ class AnswerView(context: Context) : LinearLayout(context) {
         private fun cell(source: Styled, step: Int, bold: Boolean): Cell {
             val width = TABLE_STEPS[step].width
             val text = styled(source, width = width)
-            if (bold) text.setSpan(StyleSpan(Typeface.BOLD), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            if (bold) text.setSpan(context.bold(width), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             text.lines(context.sp(TABLE_STEPS[step].size) * 22 / 15)
             ruler.typeface = context.face(width, size = 15)
-            fun width(from: Int, to: Int) = Layout.getDesiredWidth(text, from, to, ruler) / ruler.textSize
+            fun width(from: Int, to: Int) = Layout.getDesiredWidth(text, from, to, ruler.paint) / ruler.textSize
             return Cell(source, step, text, WORD.findAll(text).maxOfOrNull { width(it.range.first, it.range.last + 1) } ?: 0f, width(0, text.length))
         }
 
@@ -287,6 +288,8 @@ class AnswerView(context: Context) : LinearLayout(context) {
                     if (view.typeface !== face) view.typeface = face
                     if (view.textSize != size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
                     if (view.tag !== cell) { view.tag = cell; view.setLineSpacing(0f, 1f); view.text = cell.text }
+                    val name = rows[0][c].text
+                    view.contentDescription = if (r > 0 && c > 0 && name.isNotEmpty()) "$name: ${cell.text}" else null
                     val width = (widths[c] * size).toInt() + 2 + view.paddingRight
                     if (view.maxWidth != width) view.width = width
                 }
@@ -313,7 +316,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
                         val from = length
                         if (c > 0 && names[c].isNotEmpty()) append("${names[c]}: ", ForegroundColorSpan(dim), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                         append(styled(cell))
-                        if (c == 0) setSpan(StyleSpan(Typeface.BOLD), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (c == 0) setSpan(context.bold(), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
                     lines(view.textSize * 26 / 17)
                 }
@@ -324,7 +327,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
     private companion object {
         val WORD = Regex("""\S+?(?:(?<=\p{L})-(?=\p{L})|(?=\s|$))""") // a line may end behind a hyphen
         val LINE = Regex("""(?m)^([ \t]*)\S.*$""")
-        val CODE_WIDTHS = listOf(100, 80, 70)
+        val CODE_WIDTHS = listOf(80, 70)
         val LANGUAGES = mapOf("js" to "JavaScript", "javascript" to "JavaScript", "ts" to "TypeScript", "typescript" to "TypeScript", "cpp" to "C++",
             "csharp" to "C#", "html" to "HTML", "css" to "CSS", "json" to "JSON", "sql" to "SQL", "xml" to "XML", "yaml" to "YAML", "php" to "PHP")
     }
@@ -411,13 +414,13 @@ fun Context.plainButton(label: String, size: Int, cloth: Boolean = false, tap: (
     typeface = face(90, 700, size)
     textSize = size.toFloat()
     setTextColor(context.getColor(if (cloth) R.color.on_cloth else R.color.ink))
-    background = touch(if (cloth) R.color.pressed_cloth else R.color.pressed)
+    background = touch(12, cloth)
     steady()
     minWidth = dp(48); minimumWidth = dp(48); minHeight = dp(48); minimumHeight = dp(48)
     setPadding(dp(12), 0, dp(12), 0)
     setOnClickListener(tap)
 }
 
-fun Context.copyButton(text: () -> CharSequence) = plainButton("Copy", 14) {
+fun Context.copyButton(what: String, text: () -> CharSequence) = plainButton("Copy", 14) {
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("PocketTitan", text().toString()))
-}
+}.apply { contentDescription = what }

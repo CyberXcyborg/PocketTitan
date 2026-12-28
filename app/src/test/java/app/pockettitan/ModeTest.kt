@@ -23,6 +23,14 @@ class ModeTest {
         assertEquals("", oneSecond("", Speed(0, 0.0, 0.0)))
     }
 
+    @Test fun theAdviceFitsTheError() {
+        fun check(message: String?, says: String) = assertEquals("$says It is still in the text field.", advice(message))
+        check("This message is too long.", "This question is too long. Make it shorter, then send it again.")
+        check("This chat is full. Start a new one.", "This chat is full. Start a new chat, then send the question again.")
+        check("Out of memory", "Out of memory. Start a new chat, then send the question again.")
+        for (none in listOf(null, " ")) check(none, "The engine stopped and gave no reason. Start a new chat, then send the question again.")
+    }
+
     @Test fun recipeOnlyFitsItsOwnModel() {
         val header = ByteArray(16384) { it.toByte() }
         val recipe = java.nio.ByteBuffer.allocate(60).order(java.nio.ByteOrder.LITTLE_ENDIAN).putLong(12, 5000)

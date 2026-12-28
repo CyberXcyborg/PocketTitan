@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * tap: the start of what to tap; then: another one, 3 s later; ask: questions to send, with | between them; draft: text to leave in the
  * input, with the keyboard open; loading: an engine needs so many ms to load;
  * hold: stop writing after so many letters and wait, -1 already before the first; rate: tokens per second;
- * fail: "missing", "load", "own" (only our engine), "first" (all of them, once), "later" (all after the first), "answer" or "test".
+ * fail: "missing", "load", "own" (only our engine), "first" (all of them, once), "later" (all after the first), "answer", "none" (before the first word), "full", "long" or "test".
  */
 class PreviewActivity : MainActivity() {
     private val fail by lazy { intent.getStringExtra("fail") }
@@ -76,6 +76,11 @@ private class Pretend(mode: Mode, rate: Float, private val hold: Int, private va
             onText(text, 0)
             val tokens = (text.length / LETTERS).roundToInt()
             return Speed(tokens, .5, tokens / rate.toDouble())
+        }
+        when (fail) {
+            "none" -> error("")
+            "full" -> { pause(4000); error("This chat is full. Start a new one.") } // when the draft is there
+            "long" -> error("This message is too long.")
         }
         val text = SAMPLES.first { (word, _) -> word in prompt }.second
         if (hold < 0) pause(Long.MAX_VALUE) else pause(600)

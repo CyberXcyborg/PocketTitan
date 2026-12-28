@@ -35,6 +35,11 @@ class FitTest {
     @Test fun longWord() = check("Was bedeutet | Donaudampfschifffahrtsgesellschaft?")
     @Test fun cyrillic() = check("Зашто титан | мења боју кад се загреје?")
 
+    @Test fun aPhoneOnItsSideHasRoomForOneLine() {
+        for (text in listOf("Why does titanium change color when it gets hot?", "Plan three dinners with eggs and rice", "The model file is missing"))
+            assertEquals(text, fitted(text, 640f, 56f, 74f, 24f, ::measure).single().text)
+    }
+
     @Test fun shortTextStaysAtTheTopSize() = assertEquals(listOf(Line("Hi", 72f, 150)), fit(" Hi "))
 
     @Test fun aWordThatIsTooLongGetsSmaller() {
