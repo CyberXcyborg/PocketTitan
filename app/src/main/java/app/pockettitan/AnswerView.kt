@@ -9,7 +9,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Layout
+import android.text.Spannable
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.CharacterStyle
@@ -21,6 +23,7 @@ import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
+import android.text.style.TabStopSpan
 import android.text.style.TypefaceSpan
 import android.util.TypedValue
 import android.view.Gravity
@@ -43,6 +46,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
     private var last: View? = null // the view of the last block
     private var block: Block? = null
     private var above: Block? = null
+    private val edges = arrayListOf(0) // where the text of each list level starts: what belongs to an item stands under its words
 
     init { orientation = VERTICAL }
 
@@ -60,14 +64,14 @@ class AnswerView(context: Context) : LinearLayout(context) {
 
     private fun read(open: Boolean) {
         for (b in blocks(source, block?.at ?: 0, open)) {
+            if (b == block) continue // or text that somebody marks would lose its mark
             if (b.at != block?.at) { above = block; last = null }
             val view = when (b) {
                 is Words -> (last as? TextView ?: context.words(17, 26, R.color.ink).apply { setLineSpacing(0f, 1f); selectable() }).also { set(it, b) }
                 is Code -> (last as? CodeView ?: CodeView()).also { it.set(b) }
-                is Table -> (last as? TableView)?.takeIf { it.columns == b.rows[0].size } ?: TableView(b.rows[0].size)
+                is Table -> ((last as? TableView)?.takeIf { it.columns == b.rows[0].size } ?: TableView(b.rows[0].size)).also { it.set(b) }
                 is Break -> last as? Space ?: Space(context)
             }
-            if (view is TableView) view.set(b as Table)
             if (view !== last) {
                 last?.let(::removeView)
                 addView(view, LayoutParams(LayoutParams.MATCH_PARENT, if (b is Break) 0 else LayoutParams.WRAP_CONTENT))
@@ -80,7 +84,7 @@ class AnswerView(context: Context) : LinearLayout(context) {
 
     private fun gap(above: Block?, b: Block): Int = dp(when {
         above == null -> 0
-        above is Words && above.kind == Kind.HEADING -> 6
+        above is Words && above.kind == Kind.HEADING -> if (b is Code) 18 else 6
         b is Break -> 0
         b is Words && b.kind == Kind.HEADING || above is Break -> 28
         b is Words && b.kind == Kind.ITEM && above is Words && above.kind == Kind.ITEM -> 9
@@ -100,40 +104,50 @@ class AnswerView(context: Context) : LinearLayout(context) {
             view.isAccessibilityHeading = b.kind == Kind.HEADING
         }
         val text = styled(b.text, bold = b.kind != Kind.HEADING)
-        val line = (view.textSize * if (b.kind == Kind.HEADING && b.level < 4) 28f / 23 else 26f / 17).roundToInt()
-        if (text.isNotEmpty()) text.setSpan(LineHeightSpan.Standard(line), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) // also for lines with code in them
-        val step = dp(24)
+        text.lines(view.textSize * if (b.kind == Kind.HEADING && b.level < 4) 28f / 23 else 26f / 17)
+        val level = if (b.kind == Kind.HEADING || b.kind == Kind.QUOTE) 0 else b.level
+        while (edges.size > level + 1) edges.removeAt(edges.lastIndex)
         val margin = when (b.kind) {
-            Kind.ITEM -> Marker(b.marker, b.level * step, if (b.marker == "•") dp(18) else maxOf(dp(28), dp(10) * b.marker.length), context.face(weight = 700))
+            Kind.ITEM -> {
+                val room = if (b.marker == "•") context.sp(18f) else maxOf(context.sp(28f), context.measure(b.marker, 90, 700, 17) * view.textSize + context.sp(3f))
+                Marker(b.marker, edges.last(), room.roundToInt(), context.face(weight = 700)).also { edges += it.getLeadingMargin(true) }
+            }
             Kind.QUOTE -> QuoteSpan(dim, dp(2), dp(14))
-            Kind.FORMULA -> LeadingMarginSpan.Standard((b.level + 1) * step)
+            Kind.FORMULA -> LeadingMarginSpan.Standard(edges.last() + dp(24))
             Kind.HEADING -> null
-            Kind.TEXT -> LeadingMarginSpan.Standard(b.level * step)
+            Kind.TEXT -> LeadingMarginSpan.Standard(edges.last())
         }
-        if (margin != null && text.isNotEmpty()) text.setSpan(margin, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        if (margin != null) text.setSpan(margin, 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         view.text = text
     }
 
-    private fun styled(s: Styled, bold: Boolean = true) = SpannableString(s.text).apply {
+    /** Every line [height] pixels high, also one with code or an emoji in it. */
+    private fun Spannable.lines(height: Float) = setSpan(LineHeightSpan.Standard(height.roundToInt()), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+
+    private fun styled(s: Styled, bold: Boolean = true, width: Int = 90) = SpannableString(s.text).apply {
         for ((style, from, to) in s.ranges) for (span in when (style) {
             Style.BOLD -> if (bold) listOf(StyleSpan(Typeface.BOLD)) else emptyList()
             Style.ITALIC -> listOf(StyleSpan(Typeface.ITALIC))
             Style.STRIKE -> listOf(StrikethroughSpan())
-            Style.CODE -> listOf(TypefaceSpan(context.mono(88)), RelativeSizeSpan(.92f))
+            Style.CODE -> listOf(TypefaceSpan(context.mono(width.coerceIn(62, 88))), RelativeSizeSpan(.92f))
         }) { // with the space behind it: Android finds the right places to break a word only if both look the same
             val end = if (span is StyleSpan && s.text.getOrNull(to) == ' ') to + 1 else to
             setSpan(span, from, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
-    /** Code that fits into the screen: a long line goes on below. A drawing must keep its lines, so its letters get smaller. */
+    /**
+     * Code that fits into the screen: its letters get narrower, and what is still too long goes on below. A drawing must keep
+     * its lines, so its letters get smaller then. While code is being written its letters never get wider again.
+     */
     private inner class CodeView : LinearLayout(context) {
         private val name = context.words(14, 20, R.color.dim)
-        private val text = context.words(14, 21, R.color.ink).apply { typeface = context.mono() }
+        private val text = context.words(14, 21, R.color.ink)
         private val normal = text.textSize
-        private val letter = text.paint.measureText("a".repeat(100)) / 100 // all are equally wide; the result is rounded up
-        private val half = resources.displayMetrics.run { minOf(widthPixels, heightPixels) } / 2f
-        private var drawing = 0f // its width in text sizes, 0 for code
+        private var code = Code(0, "", "")
+        private var step = 0
+        private var room = 0
+        private var changed = false
 
         init {
             orientation = VERTICAL
@@ -145,9 +159,9 @@ class AnswerView(context: Context) : LinearLayout(context) {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(SIDE), 0, dp(SIDE) - dp(12), 0)
                 addView(name, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-                addView(context.copyButton { text.text })
+                addView(context.copyButton { code.text })
             })
-            addView(HorizontalScrollView(context).apply {
+            addView(HorizontalScrollView(context).apply { // only a very wide drawing moves
                 isHorizontalScrollBarEnabled = false
                 isHorizontalFadingEdgeEnabled = true // shows that there is more
                 addView(text)
@@ -155,103 +169,174 @@ class AnswerView(context: Context) : LinearLayout(context) {
         }
 
         fun set(b: Code) {
-            name.text = b.language.replaceFirstChar { it.uppercase() }
-            val picture = isDrawing(b.text)
-            text.text = SpannableString(b.text).apply {
-                for (r in COMMENT.findAll(b.text)) setSpan(ForegroundColorSpan(dim), r.range.first, r.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                if (!picture) for (r in LINE.findAll(b.text)) { // 3 letters, because code itself moves in by 2 or 4
-                    val from = minOf((r.groupValues[1].length + 3) * letter, half)
-                    setSpan(Rest(from.roundToInt(), letter.roundToInt(), dp(1), dim), r.range.first, r.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    if (r.value.length * letter > 2 * (half - dp(SIDE))) for (i in places(r.value).map { r.range.first + it }) setSpan(Place(letter.roundToInt()), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-            }
-            drawing = if (picture) Layout.getDesiredWidth(text.text, text.paint) / text.textSize else 0f
+            code = b
+            name.text = LANGUAGES[b.language.lowercase()] ?: b.language.replaceFirstChar { it.uppercase() }
+            changed = true
+            requestLayout()
         }
 
         override fun onMeasure(w: Int, h: Int) {
-            val width = MeasureSpec.getSize(w)
-            val size = if (drawing > 0) ((width - 2 * dp(SIDE)) / drawing).coerceIn(normal / 2, normal) else normal
-            if (text.textSize != size) {
-                text.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-                text.lineHeight = (size * 21 / 14).roundToInt()
-            }
-            val most = if (drawing > 0) Int.MAX_VALUE else width
-            if (text.maxWidth != most) text.maxWidth = most
+            val now = MeasureSpec.getSize(w) - 2 * dp(SIDE)
+            if (now != room) step = 0
+            if (now > 0 && (now != room || changed)) { room = now; changed = false; show() }
             super.onMeasure(w, h)
+        }
+
+        private fun show() {
+            var letter = 0f // the width of one at the normal size: all are equally wide
+            fun width(line: String) = if (line.all { it in ' '..'~' }) line.length * letter
+                else text.paint.measureText(line.replace("\t", "    ")) * normal / text.textSize
+            fun widest(): Float {
+                val face = context.mono(CODE_WIDTHS[step])
+                if (text.typeface !== face) text.typeface = face
+                letter = text.paint.measureText("a".repeat(100)) / 100 * normal / text.textSize // the result is rounded up
+                return code.text.lineSequence().maxOf(::width)
+            }
+            var widest = widest()
+            while (widest > room - 1 && step < CODE_WIDTHS.lastIndex) { step++; widest = widest() }
+
+            val drawing = isDrawing(code.text)
+            val size = if (drawing) (normal * (room - 1) / widest).coerceIn(normal / 2, normal) else normal
+            if (text.textSize != size) text.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            text.lineHeight = (size * if (drawing) 1.22f else 21f / 14).roundToInt() // as high as the font's upright lines: then boxes are closed
+            text.maxWidth = if (drawing) Int.MAX_VALUE else room + 2 * dp(SIDE)
+            text.text = SpannableString(code.text).apply {
+                fun mark(span: Any, from: Int, to: Int) = setSpan(span, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                for (r in comments(code)) mark(ForegroundColorSpan(dim), r.first, r.last + 1)
+                if ('\t' in code.text) for (i in 1..9) mark(TabStopSpan.Standard((4 * i * letter * size / normal).roundToInt()), 0, length)
+                if (!drawing && widest > room - 1) for (r in LINE.findAll(code.text)) if (width(r.value) > room - 1) {
+                    val from = minOf(width(r.groupValues[1]) + 3 * letter, room / 2f) // 3 letters, because code itself moves in by 2 or 4
+                    mark(Rest(from.roundToInt(), letter.roundToInt(), dp(1), dim), r.range.first, r.range.last + 1)
+                    for (i in places(r.value).map { r.range.first + it }) mark(Place(letter.roundToInt()), i, i + 1)
+                }
+            }
         }
     }
 
-    private class Cell(val source: Styled, val word: Float, val line: Float) // its longest word and line, in text sizes
+    private class Cell(val source: Styled, val step: Int, val text: Spanned, val word: Float, val line: Float) // its longest word and line, in text sizes
 
-    /** A table that fits into the screen, with smaller letters if its words need that. Moves sideways only if nothing else helps. */
-    private inner class TableView(val columns: Int) : HorizontalScrollView(context) {
-        private val table = TableLayout(context)
+    /**
+     * A table that is complete on the screen: its letters get narrower until the words fit, and if that is not enough every
+     * row becomes a short list. While it is being written its letters never get wider again.
+     */
+    private inner class TableView(val columns: Int) : TableLayout(context) {
         private val gap = dp(if (columns < 4) 16 else 10)
-        private var fitted = 0 // the space that the columns share now
+        private val ruler = TextPaint(context.words(15, 22, R.color.ink).paint)
+        private var rows = emptyList<List<Styled>>()
+        private var cells = emptyList<List<Cell>>()
+        private var step = 0
+        private var room = 0
+        private var changed = false
 
         init {
-            isHorizontalScrollBarEnabled = false
-            isHorizontalFadingEdgeEnabled = true // shows that there is more
-            table.dividerDrawable = GradientDrawable().apply { setColor(context.getColor(R.color.line)); setSize(1, dp(1)) }
-            table.showDividers = SHOW_DIVIDER_MIDDLE
-            table.setPadding(dp(SIDE), 0, dp(SIDE), 0)
-            addView(table)
+            dividerDrawable = GradientDrawable().apply { setColor(context.getColor(R.color.line)); setSize(1, dp(1)) }
+            showDividers = SHOW_DIVIDER_MIDDLE
+            setPadding(dp(SIDE), 0, dp(SIDE), 0)
         }
 
-        fun set(b: Table) = b.rows.forEachIndexed { r, cells ->
-            val row = table.getChildAt(r) as TableRow? ?: TableRow(context).also(table::addView)
-            cells.forEachIndexed { c, cell ->
-                val view = row.getChildAt(c) as TextView? ?: context.words(15, 22, R.color.ink).apply {
-                    if (r == 0) setTypeface(typeface, Typeface.BOLD)
-                    selectable()
-                    setPadding(0, dp(10), if (c < columns - 1) gap else 0, dp(10))
-                    row.addView(this)
-                }
-                if ((view.tag as Cell?)?.source == cell) return@forEachIndexed
-                val text = styled(cell)
-                fun width(from: Int, to: Int) = Layout.getDesiredWidth(text, from, to, view.paint) / view.textSize
-                view.tag = Cell(cell, WORD.findAll(text).maxOfOrNull { width(it.range.first, it.range.last + 1) } ?: 0f, width(0, text.length))
-                view.text = text
-                fitted = 0
-                requestLayout()
-            }
+        fun set(b: Table) {
+            rows = b.rows
+            changed = true
+            requestLayout()
         }
 
         override fun onMeasure(w: Int, h: Int) {
-            val room = MeasureSpec.getSize(w) - 2 * dp(SIDE) - (columns - 1) * gap
-            if (room != fitted) fit(room)
+            val now = MeasureSpec.getSize(w) - 2 * dp(SIDE)
+            if (now != room) step = 0
+            if (now > 0 && (now != room || changed)) { room = now; changed = false; show() }
             super.onMeasure(w, h)
         }
 
-        private fun fit(room: Int) {
-            fitted = room
-            val rows = List(table.childCount) { r -> (table.getChildAt(r) as TableRow).let { row -> List(columns) { row.getChildAt(it) as TextView } } }
-            fun widest(of: (Cell) -> Float) = List(columns) { c -> rows.maxOf { of(it[c].tag as Cell) } }
-            val words = widest(Cell::word)
-            val sizes = listOf(15f, 13.5f, 12f).map { TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, it, resources.displayMetrics) }
-            val space = room - 2f * columns // each column is rounded up
-            val size = sizes.find { words.sum() * it <= space } ?: sizes.last()
-            val parts = words.map { minOf(it, 5f) } // long words may break if the table fits then
-            val whole = words.sum() * size <= space || parts.sum() * size > space
-            val widths = if (whole) columnWidths(words, widest(Cell::line), space / size) else columnWidths(parts, words, space / size)
-            for (row in rows) row.forEachIndexed { c, view ->
-                if (view.textSize != size) {
-                    view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-                    view.lineHeight = (size * 22 / 15).roundToInt()
+        private fun show() {
+            val space = room - (columns - 1f) * gap - 2 * columns // each column is rounded up
+            step = tableStep(step, space) { i ->
+                cells = rows.mapIndexed { r, row -> row.mapIndexed { c, source ->
+                    cells.getOrNull(r)?.get(c)?.takeIf { it.source == source && it.step == i } ?: cell(source, i, r == 0)
+                } }
+                widest(Cell::word).sum() * context.sp(TABLE_STEPS[i].size)
+            }
+            if ((getChildAt(0) is TableRow) != (step < TABLE_STEPS.size)) removeAllViews()
+            if (step < TABLE_STEPS.size) showTable(space) else showList()
+        }
+
+        private fun widest(of: (Cell) -> Float) = List(columns) { c -> cells.maxOf { of(it[c]) } }
+
+        private fun cell(source: Styled, step: Int, bold: Boolean): Cell {
+            val width = TABLE_STEPS[step].width
+            val text = styled(source, width = width)
+            if (bold) text.setSpan(StyleSpan(Typeface.BOLD), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            text.lines(context.sp(TABLE_STEPS[step].size) * 22 / 15)
+            ruler.typeface = context.face(width, size = 15)
+            fun width(from: Int, to: Int) = Layout.getDesiredWidth(text, from, to, ruler) / ruler.textSize
+            return Cell(source, step, text, WORD.findAll(text).maxOfOrNull { width(it.range.first, it.range.last + 1) } ?: 0f, width(0, text.length))
+        }
+
+        private fun showTable(space: Float) {
+            val size = context.sp(TABLE_STEPS[step].size)
+            val face = context.face(TABLE_STEPS[step].width, size = 15)
+            val widths = columnWidths(widest(Cell::word), widest(Cell::line), space / size)
+            cells.forEachIndexed { r, row ->
+                val line = getChildAt(r) as TableRow? ?: TableRow(context).also(::addView)
+                row.forEachIndexed { c, cell ->
+                    val view = line.getChildAt(c) as TextView? ?: context.words(15, 22, R.color.ink).apply {
+                        includeFontPadding = false
+                        selectable()
+                        setPadding(0, dp(10), if (c < columns - 1) gap else 0, dp(10))
+                        line.addView(this)
+                    }
+                    if (view.typeface !== face) view.typeface = face
+                    if (view.textSize != size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                    if (view.tag !== cell) { view.tag = cell; view.setLineSpacing(0f, 1f); view.text = cell.text }
+                    val width = (widths[c] * size).toInt() + 2 + view.paddingRight
+                    if (view.maxWidth != width) view.width = width
                 }
-                view.hyphenationFrequency = if (whole) Layout.HYPHENATION_FREQUENCY_NONE else Layout.HYPHENATION_FREQUENCY_FULL
-                val width = (widths[c] * size).toInt() + 2 + view.paddingRight
-                if (view.maxWidth != width) view.width = width
+            }
+        }
+
+        private fun showList() {
+            val names = rows[0].map { it.text.replace('\n', ' ').removeSuffix(":") }
+            val list = rows.drop(1).ifEmpty { listOf(listOf(Styled(names.joinToString(", ")))) } // nothing but the names so far
+            list.forEachIndexed { r, row ->
+                val view = getChildAt(r) as TextView? ?: context.words(17, 26, R.color.ink).apply {
+                    includeFontPadding = false
+                    setLineSpacing(0f, 1f)
+                    selectable()
+                    setPadding(0, dp(if (r == 0) 0 else 12), 0, dp(12))
+                    addView(this)
+                }
+                if (view.tag == row) return@forEachIndexed
+                view.tag = row
+                view.text = SpannableStringBuilder().apply {
+                    row.forEachIndexed { c, cell ->
+                        if (cell.text.isEmpty()) return@forEachIndexed
+                        if (isNotEmpty()) append('\n')
+                        val from = length
+                        if (c > 0 && names[c].isNotEmpty()) append("${names[c]}: ", ForegroundColorSpan(dim), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        append(styled(cell))
+                        if (c == 0) setSpan(StyleSpan(Typeface.BOLD), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    lines(view.textSize * 26 / 17)
+                }
             }
         }
     }
 
     private companion object {
-        val WORD = Regex("""\S+""")
+        val WORD = Regex("""\S+?(?:(?<=\p{L})-(?=\p{L})|(?=\s|$))""") // a line may end behind a hyphen
         val LINE = Regex("""(?m)^([ \t]*)\S.*$""")
-        val COMMENT = Regex("""(?m)^\s*(#(?!include|define|if|endif|pragma)|//|--\s).*$""")
+        val CODE_WIDTHS = listOf(100, 80, 70)
+        val LANGUAGES = mapOf("js" to "JavaScript", "javascript" to "JavaScript", "ts" to "TypeScript", "typescript" to "TypeScript", "cpp" to "C++",
+            "csharp" to "C#", "html" to "HTML", "css" to "CSS", "json" to "JSON", "sql" to "SQL", "xml" to "XML", "yaml" to "YAML", "php" to "PHP")
     }
 }
+
+/** The letters of a table: their width, their size, and how much of the room its longest words may fill. */
+class Step(val width: Int, val size: Float, val share: Float)
+val TABLE_STEPS = listOf(Step(90, 15f, .8f), Step(80, 15f, .8f), Step(70, 15f, .8f), Step(60, 15f, .8f), Step(50, 15f, 1f), Step(50, 13.5f, 1f))
+
+/** The first step, not before [from], at which what the table [needs] fits. None fits: the number of steps. */
+fun tableStep(from: Int, room: Float, needs: (Int) -> Float) =
+    (from until TABLE_STEPS.size).find { needs(it) <= room * TABLE_STEPS[it].share } ?: TABLE_STEPS.size
 
 /**
  * How wide the columns of a table get. None gets less than its [least]. Short ones get all they [want], and long ones share
@@ -283,6 +368,10 @@ private class Marker(val sign: String, val indent: Int, val width: Int, val face
 /** A box or a table made of signs, not code: it is only right if its lines stay whole. */
 fun isDrawing(code: String) = DRAWING.containsMatchIn(code)
 private val DRAWING = Regex("""[┌╭┏╔]|[+|] ?:?(---|===)|--[+|]""")
+
+/** The comments in [code]: whole lines, blocks, and what stands behind code, but there nothing with quotes: it may be part of a text. */
+fun comments(code: Code) = COMMENT.findAll(code.text).filter { !code.language.startsWith("py") || !it.value.trimStart().startsWith("//") }.map { it.range } // divides in Python
+private val COMMENT = Regex("""(?m)^[ \t]*(?:/\*[\s\S]*?(?:\*/|\z)|<!--[\s\S]*?(?:-->|\z)|(?:#(?![\w\[({])|//|--[ \t]).*$)|(?<=\S)[ \t]+(?:#|//)[ \t][^"'`\n]*$""")
 
 /** Signs in long words of code where the line may go on below: open brackets, dots and commas, but none of a text in quotes. */
 fun places(line: String) = LONG.findAll(line).flatMap { word -> SIGN.findAll(word.value).filter { it.groupValues[1].isEmpty() }.map { word.range.first + it.range.first } }.toList()

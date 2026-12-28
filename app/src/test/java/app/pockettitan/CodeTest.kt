@@ -29,4 +29,25 @@ class CodeTest {
         check("""print(f"Test 1 (right): {check_simple(~'Secret(1)', values[~0],~3.14159265)}")""")
         check("""text = clean(~"not.closed(yet""")
     }
+
+    /** What stands between "«" and "»" is a comment. */
+    private fun comment(marked: String, language: String = "") {
+        val code = marked.replace(Regex("[«»]"), "")
+        val out = StringBuilder(code)
+        for (r in comments(Code(0, language, code)).toList().reversed()) out.insert(r.last + 1, '»').insert(r.first, '«')
+        assertEquals(marked, out.toString())
+    }
+
+    @Test fun findsComments() {
+        comment("«# one»\nx = 1«  # two»\n«    #!three»")
+        comment("int x;« // one»\n«/* two\n * three */»\nint y;")
+        comment("«<!-- one -->»<p>\n«-- two»")
+        comment("«/* not closed yet\nx»")
+    }
+
+    @Test fun codeIsNoComment() {
+        for (it in listOf("#include <a>\n#define B 1", "#menu { color: #fff }", "print(\"a # b\")", "url = 'http://a.b'", "rm -rf build/*", "i--; --j;"))
+            comment(it)
+        comment("half = a // b\n// c", "python")
+    }
 }
