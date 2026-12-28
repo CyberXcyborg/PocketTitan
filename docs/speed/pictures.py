@@ -33,7 +33,7 @@ def chart(tps):
     im = Image.new('RGB', (w, h), PAGE)
     d = ImageDraw.Draw(im)
     d.text((60, 48), 'Tokens per second, same phone and same model file', INK, font(44, 700))
-    d.text((60, 112), 'Galaxy S22 Ultra, Gemma 4 E4B. Longer is faster.', SOFT, font(30))
+    d.text((60, 112), 'Galaxy S22 Ultra, Gemma 4 E4B, average of two runs. Longer is faster.', SOFT, font(30))
     for i, (q, text) in enumerate(QUESTIONS):
         y = top + 230 * i
         d.text((60, y), text, INK, font(32, 600))

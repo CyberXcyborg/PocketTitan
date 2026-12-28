@@ -15,9 +15,9 @@ Both screenshots are from a Galaxy S22 Ultra, a phone from 2022. Each app shows 
 <!-- results -->
 | Question | PocketTitan | Google, fast mode | Google, as installed |
 |---|---|---|---|
-| Write a Python function that checks a password | **46.9** | 13.4 | 5.8 |
-| Compare TCP and UDP in a short table | **39.6** | 13.9 | 8.1 |
-| Why does titanium change color when it gets hot? | **33.4** | 11.4 | not measured yet |
+| Write a Python function that checks a password | **46.5** | 13.2 | 6.0 |
+| Compare TCP and UDP in a short table | **39.3** | 13.9 | 8.1 |
+| Why does titanium change color when it gets hot? | **34.6** | 11.3 | 7.2 |
 
 "Fast mode" is Google's app at its best: speculative decoding on, TopK 1. It is off when you install the app. "As installed" is what you get without changing anything.
 
@@ -26,7 +26,8 @@ Both screenshots are from a Galaxy S22 Ultra, a phone from 2022. Each app shows 
 - Phone: Galaxy S22 Ultra (SM-S908B, Exynos 2200, Xclipse 920 GPU), Android 16.
 - Google AI Edge Gallery 1.0.25 from the Play Store, running on the GPU.
 - Both apps used the same Gemma 4 E4B file, checked with SHA-256: `0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0`.
-- Every question was asked in a new chat, after the phone had cooled to a skin temperature of about 36.5 °C.
+- Every question was asked twice in each mode, always in a new chat. The table shows the average, and the two runs were never more than 2.5 tokens per second apart.
+- Before each question the phone cooled to a skin temperature of 36.5 °C or less.
 - The speeds are the ones each app reports for its own answer. The answers are not word for word the same, so their lengths differ.
 
 Every single run is in [results.jsonl](docs/speed/results.jsonl), with token counts, temperatures and the time to the first word.
