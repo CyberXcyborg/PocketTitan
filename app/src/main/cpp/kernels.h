@@ -162,14 +162,13 @@ inline void packPanel(int bits, const uint8_t* src, size_t stride, int cols, uin
 }
 
 // The order the GPU reads fastest: 128 rows of 4 bit side by side. Per block of 8 columns, 16 bytes for each group of four
-// rows a, b, c, d: a in the low and b in the high halves of 8 bytes, then c and d the same way. The low halves hold a + 8, so
-// a signed byte is 16 * b + a + 8 and the shaders need no shift to get at a, see ADD_BLOCK.
+// rows a, b, c, d: a in the low and b in the high halves of 8 bytes, then c and d the same way.
 constexpr int WIDE_ROWS = 128;
 inline void packWide(const uint8_t* const (&row)[WIDE_ROWS], int cols, uint8_t* dst) {
   for (int b = 0; b < cols / 2; b += 16, dst += 4 * 4 * WIDE_ROWS)
     for (int r = 0; r < WIDE_ROWS; r += 4) {
       auto pair = [&](int i) {   // rows i, i + 1: 32 columns of one byte each
-        const uint8x16_t x = veorq_u8(vld1q_u8(row[i] + b), vdupq_n_u8(0x88)), y = vld1q_u8(row[i + 1] + b);   // x: + 8 in 4 bits
+        const uint8x16_t x = vld1q_u8(row[i] + b), y = vld1q_u8(row[i + 1] + b);
         return vzipq_u8(vsliq_n_u8(x, y, 4), vsriq_n_u8(y, x, 4));
       };
       const uint8x16x2_t p = pair(r), q = pair(r + 2);

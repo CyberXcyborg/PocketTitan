@@ -39,7 +39,7 @@ inline Place panelAt(int bits, int cols, int r, int c) {
   if (bits == 4) return {block + 16 * (q / 4) + 8 * (q % 2) + c % 8, q / 2 % 2 * 4};
   return {block + 8 * (q % 2) + c % 8, q / 2 * 2};
 }
-// The same for 128 rows of 4 bit side by side (packWide), whose bytes are XORed with 8 in the end
+// The same for 128 rows of 4 bit side by side (packWide)
 inline Place wideAt(int cols, int r, int c) {
   const int q = r % 128;
   return {(size_t)(r / 128) * cols * 64 + (size_t)(c / 8) * 512 + 16 * (q / 4) + 8 * (q / 2 % 2) + c % 8, q % 2 * 4};

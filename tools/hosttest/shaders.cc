@@ -138,7 +138,6 @@ struct Fake {
           ref::put(to, ref::wideAt(f->cols, r / 2 * 4 + r % 2 + 2, c), 4, raw[f->twin][(size_t)r * f->cols + c]);
         }
       }
-      if (f->wide) while (to < at) *to++ ^= 8;
     }
   }
 };
