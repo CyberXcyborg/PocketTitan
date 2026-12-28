@@ -292,7 +292,7 @@ open class MainActivity : Activity() {
             else Fitted(context, "Nothing you write can leave this phone", top = 104f, budget = minOf(300f, .36f * height)))
         addView(AnswerView(context).apply {
             finish(wrong?.second ?: ("Gemma 4 E4B answers here, inside the phone. The app has no internet access." +
-                if (google) "\n\nPocketTitan's own engine did not start, so Google's slower one answers. A speed test tries them all again." else ""))
+                if (google) "\n\nPocketTitan’s own engine did not start, so Google’s slower one answers. A speed test tries them all again." else ""))
             val text = (getChildAt(0) as? TextView)?.text as? Spannable
             val path = text?.indexOf(model.parent!!) ?: -1
             if (path >= 0) for (span in listOf(TypefaceSpan(mono(75)), AbsoluteSizeSpan(sp(14f).roundToInt()), LineHeightSpan.Standard(sp(21f).roundToInt())))
@@ -395,6 +395,7 @@ open class MainActivity : Activity() {
         action.text = if (turns.isEmpty()) "Speed test" else "New chat"
         input.visibility = if (wrong) View.GONE else View.VISIBLE
         input.hint = if (turns.isEmpty()) "Write a question, or tap one above" else if (word == "Stop") "Write the next question" else "Write a question"
+        input.requestLayout() // or it stays as high as the hint before
         row.setPadding(row.paddingLeft, if (wrong) dp(20) else 0, row.paddingRight, 0)
         shape(if (ready) SHAPES.lastIndex else 0, slowly = word == "Send" && send.text == "Send")
         send.text = word

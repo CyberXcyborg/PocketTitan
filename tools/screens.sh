@@ -20,7 +20,7 @@ tcp="Compare TCP and UDP in a short table"
 landlord="My landlord wants to raise the rent by 18 percent from March. I have lived here for four years and the contract says nothing about it. Write him a short"
 states="first;;both;1
 loading;--ei loading 60000;both;1
-google;--es fail own;light;1
+google;--es fail own;both;1
 reading;--es ask '$dinners' --ei hold -1;both;1
 live;--es ask '$titanium' --ei hold 460;both;1
 live120;--es ask '$titanium' --ei hold 460 --ef rate 120;both;1
@@ -31,35 +31,46 @@ table;--es ask '$tcp' --ef rate 400;both;1
 wide;--es ask 'Compare the planets' --ef rate 400;both;1
 learn;--es ask 'How do I learn a language?' --ef rate 400;both;1;wm size 1080x6400
 server;--es ask 'Write a small web server' --ef rate 400;both;1;wm size 1080x4600
-cities;--es ask 'Упореди градове' --ef rate 400;light;1
-next;--es ask '$dinners|Hi' --ef rate 400;light;1
+cities;--es ask 'Упореди градове' --ef rate 400;both;1
+next;--es ask '$dinners|Hi' --ef rate 400;both;1
 error;--es ask '$dinners' --es fail answer --ei hold 80;both;1
 missing;--es fail missing;both;1
-notloaded;--es fail load;light;1
+notloaded;--es fail load;both;1
 testing;--es tap 'Speed test' --ei hold -1;both;1
 tested;--es tap 'Speed test' --es fail test --ef rate 43.4;both;1
-testbroke;--es tap 'Speed test' --es fail later;light;1
-teststopped;--es tap 'Speed test' --ei hold -1 --es then Stop;light;1
-queued;--es ask '$dinners' --ei loading 600 --es fail first;light;1
-again;--es ask '$dinners' --ei loading 600 --es fail first --es then 'Try again';light;1
-reopened;--es ask '$landlord and polite letter that asks for the reason, and tell me what I can do if he does not answer. The flat has two rooms and I pay 640 euros.' --ef rate 400 --es then 'My landlord';light;1
+testbroke;--es tap 'Speed test' --es fail later;both;1
+teststopped;--es tap 'Speed test' --ei hold -1 --es then Stop;both;1
+queued;--es ask '$dinners' --ei loading 600 --es fail first;both;1
+again;--es ask '$dinners' --ei loading 600 --es fail first --es then 'Try again';both;1
+reopened;--es ask '$landlord and polite letter that asks for the reason, and tell me what I can do if he does not answer. The flat has two rooms and I pay 640 euros.' --ef rate 400 --es then 'My landlord';both;1
 keys;--es ask '$titanium' --ei hold 150 --es draft 'Can I do this at home with a gas flame';both;1
-short;--es ask Hi --ef rate 400;light;1
+short;--es ask Hi --ef rate 400;both;1
 long;--es ask '$landlord' --ef rate 400;both;1
-verylong;--es ask '$landlord and polite letter that asks for the reason, and tell me what I can do if he does not answer. The flat has two rooms and I pay 640 euros.' --ef rate 400;light;1
-eighty;--es ask 'Can you explain that again, but shorter and with no math at all, so that a child gets it?' --ef rate 400;light;1
-emoji;--es ask 'What does 👩‍🚀🚀 mean, and 100% ≥ 5 °C?' --ef rate 400;light;1
+verylong;--es ask '$landlord and polite letter that asks for the reason, and tell me what I can do if he does not answer. The flat has two rooms and I pay 640 euros.' --ef rate 400;both;1
+eighty;--es ask 'Can you explain that again, but shorter and with no math at all, so that a child gets it?' --ef rate 400;both;1
+emoji;--es ask 'What does 👩‍🚀🚀 mean, and 100% ≥ 5 °C?' --ef rate 400;both;1
 serbian;--es ask 'Зашто титан мења боју кад се загреје?' --ef rate 400;both;1
 german;--es ask 'Was bedeutet Donaudampfschifffahrtsgesellschaft?' --ef rate 400;both;1
 narrow-first;;light;1;wm density 450
 narrow-live;--es ask '$titanium' --ei hold 460 --ef rate 120;light;1;wm density 450
 side-first;;light;1;wm user-rotation lock 1
 side-live;--es ask '$titanium' --ei hold 460;light;1;wm user-rotation lock 1
+side-table;--es ask '$tcp' --ef rate 400;light;1;wm user-rotation lock 1
+side-code;--es ask '$password' --ef rate 400;dark;1;wm user-rotation lock 1
+side-tested;--es tap 'Speed test' --es fail test --ef rate 43.4;light;1;wm user-rotation lock 1
+side-error;--es ask '$dinners' --es fail answer --ei hold 80;light;1;wm user-rotation lock 1
+side-missing;--es fail missing;light;1;wm user-rotation lock 1
+side-keys;--es ask '$titanium' --ei hold 150 --es draft 'Can I do this at home with a gas flame';light;1;wm user-rotation lock 1
 mid-first;;light;1.3
 mid-live;--es ask '$titanium' --ei hold 460 --ef rate 120;light;1.3
 big-first;;light;1.5
+big-reading;--es ask '$dinners' --ei hold -1;light;1.5
 big-live;--es ask '$titanium' --ei hold 460;light;1.5
+big-live120;--es ask '$titanium' --ei hold 460 --ef rate 120;dark;1.5
+big-code;--es ask '$password' --ef rate 400;light;1.5
 big-table;--es ask '$tcp' --ef rate 400;light;1.5
+big-wide;--es ask 'Compare the planets' --ef rate 400;light;1.5
+big-long;--es ask '$landlord' --ef rate 400;light;1.5
 big-tested;--es tap 'Speed test' --es fail test --ef rate 43.4;light;1.5
 big-error;--es ask '$dinners' --es fail answer --ei hold 80;light;1.5
 big-missing;--es fail missing;light;1.5
