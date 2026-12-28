@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PocketTitan: Gemma 4 on your phone</title>
+<meta name="description" content="An Android chat app that runs Gemma 4 E4B on the phone itself, about three times as fast as Google's own app.">
+<meta property="og:title" content="PocketTitan">
+<meta property="og:description" content="Gemma 4 E4B on an Android phone, about three times as fast as Google's own app.">
+<meta property="og:image" content="https://cyberxcyborg.github.io/PocketTitan/speed/chart.png">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg">
+<style>
+@font-face { font-family: Commissioner; src: url(commissioner.woff2) format("woff2"); font-weight: 100 900; font-display: swap }
+:root { --page: #fff; --ink: #1b1c1e; --dim: #5f636a; --slab: #f3f4f6; --line: #dcdfe4; --accent: #1f5fd6; --on: #fff; --bar: #a5a9b0 }
+@media (prefers-color-scheme: dark) { :root { --page: #17181a; --ink: #ecedef; --dim: #a5a9b0; --slab: #232529; --line: #383b41; --accent: #8ab4ff; --on: #0b1b36; --bar: #6b7078 } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--page); color: var(--ink); font: 18px/1.6 Commissioner, system-ui, sans-serif }
+header, main, footer { max-width: 1000px; margin: auto; padding: 0 24px }
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding-block: 18px }
+header img { width: 32px; margin-right: 10px }
+.name { display: flex; align-items: center; font-weight: 700; margin-right: auto }
+a { color: var(--accent) }
+header a { text-decoration: none; font-weight: 600 }
+h1 { font-size: clamp(34px, 5vw, 50px); line-height: 1.12; margin: 0 0 20px; text-wrap: balance }
+h2 { font-size: 28px; line-height: 1.25; margin: 0 0 12px }
+section { padding: 48px 0; border-top: 1px solid var(--line) }
+.top { display: grid; grid-template-columns: 1fr 300px; gap: 56px; align-items: center; border: 0; padding-top: 32px }
+.top img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 24px }
+.buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 12px }
+.button { padding: 12px 24px; border: 1px solid var(--line); border-radius: 26px; font-weight: 600; text-decoration: none; color: var(--ink) }
+.main { background: var(--accent); border-color: var(--accent); color: var(--on) }
+.button:hover { filter: brightness(1.08); border-color: var(--accent) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+.dim { color: var(--dim); font-size: 16px }
+h3 { font-size: 18px; margin: 28px 0 8px }
+dl { display: grid; grid-template-columns: 170px 1fr; gap: 6px 16px; margin: 0; align-items: center }
+dt { color: var(--dim) }
+dd { margin: 0; display: flex; align-items: center; gap: 10px; font-weight: 600 }
+dd::before { content: ""; height: 18px; border-radius: 0 4px 4px 0; background: var(--bar); width: calc((100% - 60px) * var(--v) / 47) }
+dd.we::before { background: var(--accent) }
+ol { padding-left: 24px }
+li { margin: 0 0 16px; padding-left: 6px }
+code { font: 15px/1.5 ui-monospace, monospace; overflow-wrap: anywhere }
+pre { background: var(--slab); padding: 14px 16px; border-radius: 10px; margin: 8px 0; white-space: pre-wrap }
+footer { border-top: 1px solid var(--line); padding-block: 28px 48px }
+@media (max-width: 760px) { .top { grid-template-columns: 1fr; gap: 36px } .top img { max-width: 280px; margin: auto } dl { grid-template-columns: 1fr; gap: 0 } dd { margin-bottom: 8px } }
+@media (max-width: 480px) { .wide { display: none } } /* the button is right below */
+</style>
+</head>
+<body>
+<header>
+  <span class="name"><img src="icon.svg" alt="">PocketTitan</span>
+  <a href="#install">Install</a>
+  <a href="https://github.com/CyberXcyborg/PocketTitan">GitHub</a>
+  <a class="wide" href="https://buymeacoffee.com/cyberxcyborg">Buy me a coffee</a>
+</header>
+<main>
+<section class="top">
+  <div>
+    <h1>Gemma 4 on your phone, three times as fast</h1>
+    <p>PocketTitan is a chat app for Android. The model runs on the phone itself, about three times as fast as in Google’s own app. The app has no internet permission, so nothing you write can leave it.</p>
+    <div class="buttons">
+      <a class="button main" href="https://github.com/CyberXcyborg/PocketTitan/releases/latest/download/PocketTitan.apk">Download the app</a>
+      <a class="button" href="https://buymeacoffee.com/cyberxcyborg">Buy me a coffee</a>
+    </div>
+    <p class="dim">Free. APK, 35 MB, for Android 12 or newer. The model is a separate download of 3.7&nbsp;GB, and you need a computer to copy it to the phone. <a href="#install">See how</a>.</p>
+  </div>
+  <img src="speed/pockettitan.png" width="1066" height="2086" alt="PocketTitan after an answer with a table. Below it: 40 tokens per second, started after 0.3 s.">
+</section>
+<section>
+  <h2>Speed</h2>
+  <p>Tokens per second on a Galaxy S22 Ultra, with the same model file in both apps. Each number is the average of two runs.</p>
+  <h3>Write a Python function that checks a password</h3>
+  <dl><dt>PocketTitan</dt><dd class="we" style="--v:46.5">46.5</dd><dt>Google, fast mode</dt><dd style="--v:13.2">13.2</dd><dt>Google, as installed</dt><dd style="--v:6">6.0</dd></dl>
+  <h3>Compare TCP and UDP in a short table</h3>
+  <dl><dt>PocketTitan</dt><dd class="we" style="--v:39.3">39.3</dd><dt>Google, fast mode</dt><dd style="--v:13.9">13.9</dd><dt>Google, as installed</dt><dd style="--v:8.1">8.1</dd></dl>
+  <h3>Why does titanium change color when it gets hot?</h3>
+  <dl><dt>PocketTitan</dt><dd class="we" style="--v:34.6">34.6</dd><dt>Google, fast mode</dt><dd style="--v:11.3">11.3</dd><dt>Google, as installed</dt><dd style="--v:7.2">7.2</dd></dl>
+  <p class="dim">“Google” is Google AI Edge Gallery 1.0.25. A hot phone is slower, and other phones will differ: only this one has been tested. <a href="https://github.com/CyberXcyborg/PocketTitan#how-it-was-measured">How it was measured</a></p>
+</section>
+<section id="install">
+  <h2>Install</h2>
+  <p>You need an Android phone with Android 12 or newer, a 64-bit ARM chip, Vulkan 1.3 and 4 GB of free space. You also need a computer with <a href="https://developer.android.com/tools/releases/platform-tools">adb</a> and a USB cable, with <a href="https://developer.android.com/studio/debug/dev-options">USB debugging</a> switched on.</p>
+  <ol>
+    <li><a href="https://github.com/CyberXcyborg/PocketTitan/releases/latest/download/PocketTitan.apk">Download PocketTitan.apk</a> on the phone and open it. Android asks if you allow apps from this source.</li>
+    <li>Open PocketTitan once. It says that the model file is missing. That is right, and it creates the folder for it.</li>
+    <li>On the computer, <a href="https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/e75b1386809cda8e0fda1ef93a39f75b70d400b9/gemma-4-E4B-it.litertlm">download the model</a> (3.7&nbsp;GB, from Hugging Face). Use this link: the newer file on that page does not work with PocketTitan’s fast engine.</li>
+    <li>Connect the phone and copy the model to it:
+      <pre><code>adb push gemma-4-E4B-it.litertlm /sdcard/Android/data/app.pockettitan/files/model.litertlm</code></pre></li>
+    <li>Tap “Try again” in the app.</li>
+  </ol>
+  <p class="dim">Uninstalling the app deletes the model file too.</p>
+</section>
+<section>
+  <h2>Support the project</h2>
+  <p>PocketTitan is free. If you like it, you can <a href="https://buymeacoffee.com/cyberxcyborg">buy me a coffee</a>.</p>
+</section>
+</main>
+<footer class="dim">PocketTitan is an independent project and is not connected with Google. Gemma and Google AI Edge Gallery belong to Google. The model has its own terms. Font: Commissioner, <a href="commissioner-license.txt">SIL Open Font License</a>.</footer>
+</body>
+</html>

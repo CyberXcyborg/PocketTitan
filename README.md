@@ -4,6 +4,8 @@
 
 PocketTitan is an Android chat app. The model runs on the phone, and the app has no internet permission, so nothing you write can leave it.
 
+**[Download the app (APK)](https://github.com/CyberXcyborg/PocketTitan/releases/latest/download/PocketTitan.apk)** · [Website](https://cyberxcyborg.github.io/PocketTitan/) · [Buy me a coffee](https://buymeacoffee.com/cyberxcyborg)
+
 ![PocketTitan next to Google AI Edge Gallery, both after the same question](docs/speed/side-by-side.png)
 
 Both screenshots are from a Galaxy S22 Ultra, a phone from 2022. Each app shows its own speed.
@@ -52,19 +54,29 @@ The engine is written from scratch in C++20 and Vulkan compute shaders, in [app/
 
 You need Android 12 or newer, a 64-bit ARM phone and about 4 GB of free space. The GPU engine needs Vulkan 1.3.
 
-1. Build the app with the Android SDK and NDK installed:
-   ```
-   ./gradlew assembleDebug
-   adb install -r app/build/outputs/apk/debug/app-debug.apk
-   ```
-2. Open it once. It shows the folder for the model.
-3. Copy the Gemma 4 E4B `.litertlm` file there and name it `model.litertlm`. It must be the file with the SHA-256 above:
+You also need a computer with `adb` to copy the model to the phone.
+
+1. Download [PocketTitan.apk](https://github.com/CyberXcyborg/PocketTitan/releases/latest/download/PocketTitan.apk) on the phone and open it.
+2. Open PocketTitan once. It says that the model file is missing and creates the folder for it.
+3. On the computer, download [this version of the model](https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/e75b1386809cda8e0fda1ef93a39f75b70d400b9/gemma-4-E4B-it.litertlm) (3.7 GB). It is the file with the SHA-256 above. The newer file on that page does not work with the fast engine.
+4. Copy it to the phone:
    ```
    adb push gemma-4-E4B-it.litertlm /sdcard/Android/data/app.pockettitan/files/model.litertlm
    ```
-4. Tap "Try again".
+5. Tap "Try again".
 
 Uninstalling the app deletes the model file too.
+
+### Build it yourself
+
+With the Android SDK and NDK installed:
+
+```
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+A build of your own has another signature than the download, so Android does not install one over the other.
 
 ## Test it yourself
 
@@ -73,4 +85,4 @@ Uninstalling the app deletes the model file too.
 
 ---
 
-PocketTitan is an independent project and is not connected with Google. Gemma and Google AI Edge Gallery belong to Google. The model is not part of this repository and has its own terms.
+PocketTitan is an independent project and is not connected with Google. Gemma and Google AI Edge Gallery belong to Google. The model is not part of this repository and has its own terms. The app includes Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) (Apache License 2.0).
