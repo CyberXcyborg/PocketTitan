@@ -1,10 +1,12 @@
 #include "gpu.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <thread>
 #include "engine.h"
 
 namespace {
@@ -314,7 +316,8 @@ void Gpu::run(const Input& in, const std::function<bool()>& soon) {
   for (int t = in.T; t < T; t++) memset(row(t), 0, ROW);
   vkResetQueryPool(dev_, times_, 0, 2);
   // The phone can only draw between two pieces. Pieces make the engine about 4% slower, so they are for a moving screen.
-  const std::vector<VkCommandBuffer>& pieces = drawing ? pieces_[job] : whole_[job];
+  const bool whole = !drawing;   // read once, another thread changes it
+  const std::vector<VkCommandBuffer>& pieces = whole ? whole_[job] : pieces_[job];
   const uint32_t n = pieces.size();
   for (uint32_t i = 0; i < n; i++) {
     if (i >= 2) wait(done_[i - 2]);   // two at a time: enough to keep the GPU busy, and the phone's drawing gets in quickly
@@ -323,10 +326,20 @@ void Gpu::run(const Input& in, const std::function<bool()>& soon) {
     ok(vkQueueSubmit(queue_, 1, &si, done_[i]), "submit");
   }
   wait(done_[n - 2]);
+  // The last piece is some 17% of a pass: 10.7 ms on a cool phone, but 27 on a hot one. The CPU needs only the 10.7 to get
+  // ready, so it sleeps through the rest. How long that is, the last pass tells if it ran the same commands. Not with the
+  // timeout of vkWaitForFences: many Linux graphics drivers count that in ticks of some ms and come back late (not measured on this phone).
+  if (const double extra = std::min(0.17 * seconds - 0.0107, 5.); whole && timed_ == job && extra > 0) {
+    using namespace std::chrono;
+    const auto end = steady_clock::now() + nanoseconds(int64_t(extra * 1e9));
+    for (auto t = end; (t = steady_clock::now()) < end && vkGetFenceStatus(dev_, done_[n - 1]) == VK_NOT_READY;)
+      std::this_thread::sleep_until(std::min(end, t + 1ms));
+  }
   wait(done_[n - 1], soon());
   vkResetFences(dev_, n, done_.data());
   uint64_t t[2] = {};
-  if (vkGetQueryPoolResults(dev_, times_, 0, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) seconds = (t[1] - t[0]) * tick_ * 1e-9;
+  if (vkGetQueryPoolResults(dev_, times_, 0, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+    seconds = (t[1] - t[0]) * tick_ * 1e-9, timed_ = whole ? job : -1;
 }
 
 void Gpu::wait(VkFence f, bool awake) {

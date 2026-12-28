@@ -84,6 +84,7 @@ class Gpu {
   std::vector<VkFence> done_;   // one for each piece
   VkQueryPool times_ = nullptr;
   float tick_ = 1;
+  int timed_ = -1;   // the job that took `seconds`, -1 = none yet, or one in pieces
   std::map<std::pair<std::string, std::vector<uint32_t>>, VkPipeline> pipelines_;
   std::vector<VkCommandBuffer> whole_[JOBS], pieces_[JOBS], fill_;
   Shared state_, consts_;

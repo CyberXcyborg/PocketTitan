@@ -1,10 +1,11 @@
 #!/bin/bash
 # Tests the engine on this PC, without a phone and without the model.
 #   run.sh              everything except prove
-#   run.sh shaders      gpu.cc and the shaders on this PC's GPU against scalar code
+#   run.sh shaders      gpu.cc and the shaders on this PC's GPU against scalar code; PASSES=100 measures the sleep before soon() longer
 #   run.sh arm          kernels.h, softmax and word search against scalar code, on an emulated Cortex-A710
 #   run.sh sim          accepted tokens per pass of chat.h with a made-up language, next to the version BASE (default c239fe8)
 #   run.sh phone        tools/phone-test.sh with a stand-in for the phone
+#   run.sh brake        the decision between Samsung's brake and heat (brake.h), on made-up series of passes
 #   run.sh prove        breaks copies of shaders, kernels and chat.h on purpose: every break has to be found
 # SRC=folder tests the app/src/main/cpp of another worktree, OUT=folder builds elsewhere than in its build/hosttest.
 set -eu -o pipefail
@@ -38,14 +39,14 @@ dress() {   # folder, stand-ins, files...
 
 shaders() {
   native titan
-  dress "$out/host" "$here/host" gpu.cc gpu.h engine.h pool.h
+  dress "$out/host" "$here/host" gpu.cc gpu.h engine.h brake.h pool.h
   mkdir -p "$out/include"
   ln -sfn "$llvm/sysroot/usr/include/vulkan" "$out/include/vulkan"
   ln -sfn "$llvm/sysroot/usr/include/vk_video" "$out/include/vk_video"
   local flags=(-std=c++20 -march=native -ffp-contract=off -fno-toplevel-reorder -I"$out/include" -I"$out/arm/gen" -I"$here")
   g++ "${flags[@]}" -O1 -c "$out/host/gpu.cc" -o "$out/host/gpu.o"
   g++ "${flags[@]}" -O3 -Wall -Wextra -Wno-missing-field-initializers -fopenmp -fno-access-control -iquote "$out/host" -c "$here/shaders.cc" -o "$out/host/shaders.o"
-  g++ -fopenmp "$out/host/gpu.o" "$out/host/shaders.o" -Wl,--wrap=vkCmdDispatch,--wrap=vkCmdDispatchIndirect,--wrap=vkCmdBindPipeline,--wrap=vkCmdPipelineBarrier,--wrap=vkWaitForFences \
+  g++ -fopenmp "$out/host/gpu.o" "$out/host/shaders.o" -Wl,--wrap=vkCmdDispatch,--wrap=vkCmdDispatchIndirect,--wrap=vkCmdBindPipeline,--wrap=vkCmdPipelineBarrier,--wrap=vkWaitForFences,--wrap=vkGetFenceStatus \
     "$(ldconfig -p | sed -n 's/.*libvulkan.so.1 .*x86-64.* => //p' | head -1)" -o "$out/shaders"
   flock "$work/gpu.lock" env OMP_WAIT_POLICY=passive "$out/shaders" "$here/golden.txt"   # one at a time: it fills the GPU
 }
@@ -89,6 +90,11 @@ phone() {
   return $code
 }
 
+brake() {
+  g++ -std=c++20 -O2 -Wall -Wextra -I"$src" "$here/brake.cc" -o "$out/brake"
+  "$out/brake"
+}
+
 prove() {
   local copy=$out/broken missed=0
   rm -rf "$copy" && mkdir -p "$copy" && cp -r "$src" "$copy/cpp"
@@ -116,18 +122,21 @@ prove() {
   try arm engine.cc 's/bar = all ? -INFINITY : e1 \/ e3 \* best.score/bar = all ? -INFINITY : e1 \/ e3 * best.score * 3/' "next(): the bar of the quick search too high"
   try sim chat.h 's/sees\[n\] = (i ? sees\[up\] : 0)/sees[n] = (i ? sees[up] : 0) | (n > 5 ? 2 : 0)/' "chat.h: a guess sees a stranger"
   try sim chat.h 's/e_.moveSlot(base_ + at, base_ + depth);//' "chat.h: accepted tokens stay in their slots"
+  try brake brake.h 's/std::min(last, before) < 0.105/last < 0.105/' "brake.h: a brake that falls inside a pass not seen"
+  try brake brake.h 's/before) < 0.105/before) < 0.140/' "brake.h: heat that comes in steps taken for the brake"
+  try shaders gpu.cc 's/whole && timed_ == job && extra > 0/extra > 0/' "gpu.cc: sleeps longer after a pass of another job"
   [ $missed = 0 ] && echo "prove: every break was found"
 }
 
 case ${1:-all} in
   all)
     code=0
-    for part in arm sim phone; do "$0" $part > "$out/$part.txt" 2>&1 & done
+    for part in arm sim phone brake; do "$0" $part > "$out/$part.txt" 2>&1 & done
     "$0" shaders || code=1
-    for job in %1 %2 %3; do wait $job || code=1; done
-    cat "$out/arm.txt" "$out/sim.txt" "$out/phone.txt"
+    for job in %1 %2 %3 %4; do wait $job || code=1; done
+    cat "$out/arm.txt" "$out/sim.txt" "$out/phone.txt" "$out/brake.txt"
     [ $code = 0 ] && echo "ALL PASSED" || echo "FAILED"
     exit $code ;;
-  shaders | arm | sim | phone | prove) "$1" ;;
-  *) sed -n '2,9p' "$0"; exit 2 ;;
+  shaders | arm | sim | phone | brake | prove) "$1" ;;
+  *) sed -n '2,10p' "$0"; exit 2 ;;
 esac
