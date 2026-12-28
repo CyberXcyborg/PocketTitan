@@ -1,1 +1,1 @@
-75bbb9374171c9c3 Intel(R) HD Graphics 520 (SKL GT2), Mesa 26.2.4-1ubuntu1~26.04.1
+3379bbd61516b57e Intel(R) HD Graphics 520 (SKL GT2), Mesa 26.2.4-1ubuntu1~26.04.1
