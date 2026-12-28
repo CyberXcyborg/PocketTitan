@@ -87,6 +87,8 @@ prove() {
     else echo "MISSED $4 (exit $code)"; tail -5 "$copy/log"; missed=1; fi
   }
   try shaders shaders/rows4.comp 's/sum += sums/sum += (p == 1 ? 1 : 0) + sums/' "rows4: one too much in each sum"
+  try shaders shaders/common.glsl 's/extra_ = 8 \*/extra_ = 7 */' "SPLIT_ROWS: 7 instead of 8 times the inputs"
+  try shaders gpu.cc 's/{8, (p\[6 + g\] + 63) \/ 64, 1}/{(p[6 + g] + 63) \/ 64, 8, 1}/' "gpu.cc: heads and slots of the scores swapped"
   try shaders shaders/scores.comp 's/slot + WINDOW > POS(t)/slot + WINDOW >= POS(t)/' "scores: window one slot too long"
   try shaders shaders/soft.comp 's/16256\./16255./' "soft: 16255 instead of 16256"
   try shaders gpu.cc 's/L.v.sOut, 1 \/ L.vs/L.v.sOut, 1 \/ L.ks/' "gpu.cc: values stored with the scale of the keys"
