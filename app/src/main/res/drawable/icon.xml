@@ -1,32 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- A T that ends like a pocket, in titanium that got hot at the top -->
-    <path android:pathData="M31.5,32.7 L76.5,32.7 L75.3,48.7 L63.2,48.7 L62.4,70.4 L54.0,75.3 L45.6,70.4 L44.8,48.7 L32.7,48.7 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:endX="0" android:startY="32.7" android:endY="55.2">
-                <item android:offset="0.00" android:color="#5690BE" />
-                <item android:offset="0.05" android:color="#4784B8" />
-                <item android:offset="0.10" android:color="#3C75B1" />
-                <item android:offset="0.15" android:color="#3A65A7" />
-                <item android:offset="0.20" android:color="#42549B" />
-                <item android:offset="0.25" android:color="#50458D" />
-                <item android:offset="0.30" android:color="#603C7B" />
-                <item android:offset="0.35" android:color="#703F65" />
-                <item android:offset="0.40" android:color="#7E4C4E" />
-                <item android:offset="0.45" android:color="#8A5C38" />
-                <item android:offset="0.50" android:color="#946D2E" />
-                <item android:offset="0.55" android:color="#9D7D39" />
-                <item android:offset="0.60" android:color="#A58B50" />
-                <item android:offset="0.65" android:color="#AC9767" />
-                <item android:offset="0.70" android:color="#B1A17B" />
-                <item android:offset="0.75" android:color="#B6AA8D" />
-                <item android:offset="0.80" android:color="#BBB09B" />
-                <item android:offset="0.85" android:color="#BEB6A6" />
-                <item android:offset="0.90" android:color="#C1BBAF" />
-                <item android:offset="0.95" android:color="#C4BFB6" />
-                <item android:offset="1.00" android:color="#C6C2BC" />
-            </gradient>
-        </aapt:attr>
-    </path>
+<!-- A big T that stands in a pocket -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="52" android:scaleX=".86" android:scaleY=".86">
+        <path android:fillColor="#BCD6EA" android:pathData="M43.2 76.1V39.3H41.5Q38.5 39.3 36.8 39.5Q35.1 39.8 34.3 40.7Q33.5 41.5 33.3 43.3L32.2 50.9H25V34H83V50.9H75.8L74.8 43.3Q74.6 41.5 73.8 40.7Q73 39.8 71.2 39.5Q69.5 39.3 66.5 39.3H64.8V76.1Z" />
+    </group>
+    <path android:fillColor="#1F4663" android:pathData="M0 62Q54 78 108 62V108H0Z" />
 </vector>

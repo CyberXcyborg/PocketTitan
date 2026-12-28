@@ -11,8 +11,8 @@ class Meter {
     private var sum = 0.0
     private var weight = 0.0
 
-    /** For the metal: starts cold and gets to 1 at 60 tokens per second. */
-    var heat = 0f
+    /** In tokens per second, 0 as long as it is not known. */
+    var speed = 0.0
         private set
 
     /** Takes the number of tokens so far. Returns what to show, but no wild guess from the first words, and nothing faster than people can read. */
@@ -21,7 +21,6 @@ class Meter {
             tokens = total
             time = now
             shown = now
-            if (total == 0) heat = .3f
             return "Answering"
         }
         if (total == 0) return null // Google's engine does not count
@@ -29,11 +28,14 @@ class Meter {
         val old = exp(-seconds / .8)
         sum = sum * old + (total - tokens) / seconds * (1 - old)
         weight = weight * old + 1 - old
-        heat = (sum / 60).toFloat().coerceIn(0f, 1f)
+        speed = sum / weight
         tokens = total
         time = now
         if (now - shown < 500_000_000) return null
         shown = now
-        return "${(sum / weight).roundToInt()} tokens per second"
+        return "${speed.roundToInt()} tokens per second"
     }
 }
+
+/** The letters that show a speed get wider with it: 50 when nothing comes, 150 at 120 tokens per second. In steps of 5, so that a font is used again. */
+fun liveWidth(speed: Double) = ((50 + 100 * speed / 120).coerceIn(50.0, 150.0) / 5).roundToInt() * 5

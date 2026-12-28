@@ -3,9 +3,10 @@
     <style name="Screen" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/ground</item>
-        <item name="android:windowSplashScreenBackground">@color/ground</item>
-        <item name="android:colorAccent">@color/dim</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:windowSplashScreenBackground">@color/page</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:textColorHighlight">@color/marked</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceNavigationBarContrast">false</item>
