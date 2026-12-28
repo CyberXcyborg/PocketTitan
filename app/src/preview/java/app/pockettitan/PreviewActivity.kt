@@ -160,6 +160,102 @@ private class Pretend(mode: Mode, rate: Float, private val hold: Int, private va
                 2. **Rice soup with egg.** Cook the rice until it is soft and stir in a beaten egg.
                 3. **Omelette with rice.** Fill it with warm rice and tomato sauce.
             """,
+            "learn" to """
+                Learning a language takes time, but **a little every day** beats one long evening a week. Here is a plan that works for most people, with the reasons behind it.
+
+                ### 1. Choose what you learn first
+
+                *   **Common words:** The first 1,000 words cover about *80 percent* of everyday speech.
+                    *   Learn them in short sentences, not alone.
+                    *   Say each one aloud.
+                *   **Sounds:** Listen before you read. Your ear needs a few weeks.
+
+                ### 2. Make it a habit
+
+                1.  Pick a fixed time, for example right after breakfast.
+
+                    Ten minutes are enough at the start. Do not add more in the first week.
+                2.  Write down three new words.
+                    *   One noun
+                    *   One verb
+                3.  Use an app, or `anki --deck german --new 10` on a computer.
+
+                > The best plan is the one you still follow in three months. If you miss a day, start again the next morning.
+
+                ---
+
+                ### How much you forget
+
+                The share that you remember after ${'$'}t${'$'} days is about:
+
+                ${'$'}${'$'}R = e^{-\frac{t}{S}}${'$'}${'$'}
+
+                | Method | Good for | Weak point |
+                |---|---|---|
+                | **Flash cards** | Words you forget | Connection-oriented learning is missing |
+                | **Talking** | Speaking freely | Needs a partner, see [italki](https://www.italki.com) |
+                | `podcasts` | Listening | Too fast for beginners |
+
+                #### What to do next
+
+                Start today with five words. Which language do you want to learn, and how much time do you have each day?
+            """,
+            "server" to """
+                Here is a small server in Go. It counts its visitors.
+
+                ```go
+                package main
+
+                import "net/http"
+
+                func main() {
+                	visits := 0 // since the start
+                	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+                		visits++
+                		fmt.Fprintf(w, "You are visitor number %d. Thank you for coming to this page!", visits)
+                	})
+                }
+                ```
+
+                The browser can ask it with `fetch`:
+
+                ```javascript
+                /* Shows the number
+                 * on the page. */
+                const answer = await fetch("/visits?from=page&format=json", { method: "GET", headers: { Accept: "application/json" } });
+                const { visits } = await answer.json();
+                document.querySelector("#visits").textContent = `Visitors so far: ${'$'}{visits}`;
+                ```
+
+                ### How the parts talk
+
+                ```
+                ┌───────────┐   GET /visits   ┌────────────┐   SQL   ┌──────────┐
+                │  Browser  │ ──────────────> │   Server   │ ──────> │ Database │
+                │           │ <────────────── │            │ <────── │          │
+                └───────────┘   {"visits":1}  └────────────┘         └──────────┘
+                ```
+
+                Run it with:
+
+                ```bash
+                go run main.go
+                ```
+            """,
+            "градове" to """
+                | Град | Држава | Становници | Река |
+                |---|---|---|---|
+                | **Београд** | Србија | око 1,7 милиона | Дунав и Сава |
+                | **Нови Сад** | Србија | око 370.000 | Дунав |
+                | **Беч** | Аустрија | око 2 милиона | Дунав |
+
+                *Напомена:* бројеви су **приближни**.
+
+                | | Donau | Save |
+                |---|---|---|
+                | Länge | 2.850 km | 990 km |
+                | Mündung | Schwarzes Meer | Donau, in Belgrad |
+            """,
             "титан" to """
                 Врео титан узима кисеоник из ваздуха. На металу настаје танак, провидан слој, а **дебљина тог слоја одређује боју**.
 

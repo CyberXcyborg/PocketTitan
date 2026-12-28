@@ -29,6 +29,9 @@ answer;--es ask '$titanium' --ef rate 400;both;1
 code;--es ask '$password' --ef rate 400;both;1
 table;--es ask '$tcp' --ef rate 400;both;1
 wide;--es ask 'Compare the planets' --ef rate 400;both;1
+learn;--es ask 'How do I learn a language?' --ef rate 400;both;1;wm size 1080x6400
+server;--es ask 'Write a small web server' --ef rate 400;both;1;wm size 1080x4600
+cities;--es ask 'Упореди градове' --ef rate 400;light;1
 next;--es ask '$dinners|Hi' --ef rate 400;light;1
 error;--es ask '$dinners' --es fail answer --ei hold 80;both;1
 missing;--es fail missing;both;1
@@ -62,6 +65,7 @@ big-error;--es ask '$dinners' --es fail answer --ei hold 80;light;1.5
 big-missing;--es fail missing;light;1.5
 big-keys;--es ask '$titanium' --ei hold 150 --es draft 'Can I do this at home with a gas flame';light;1.5
 huge-first;;light;2
+huge-learn;--es ask 'How do I learn a language?' --ef rate 400;light;2;wm size 1080x9000
 huge-live;--es ask '$titanium' --ei hold 460 --ef rate 120;light;2"
 
 flock $work/build.lock ./gradlew -q --offline --max-workers=2 -Ppreview assembleDebug
@@ -128,9 +132,9 @@ while IFS=';' read -r -u3 name extras modes text first; do
         case $first in *rotation*) # the home screen and "wm density reset" both put it back
             for _ in $(seq 40); do shell "$first"; adb shell dumpsys window displays | grep -q mCurrentRotation=ROTATION_90 && break; sleep .5; done;; esac
         [ "$name" = "${name#*-}" ] || tidy # a new text size draws the bar again
-        case $name in stopped | teststopped | again | queued | reopened) sleep 8;; *live* | *keys | *error | answer | side-*) sleep 3;; esac
+        case $name in stopped | teststopped | again | queued | reopened) sleep 8;; *live* | *keys | *error | answer | *learn | server | side-*) sleep 3;; esac
         shot "$out/$name$([ $mode = dark ] && echo -dark || true).png"
-        case $first in *density*) shell "wm density reset";; *rotation*) shell "wm user-rotation lock 0";; esac
+        case $first in *density*) shell "wm density reset";; *rotation*) shell "wm user-rotation lock 0";; *size*) shell "wm size reset";; esac
         echo "$name $mode"
     done
 done 3<<<"$states"
