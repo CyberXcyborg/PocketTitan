@@ -1,13 +1,12 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
-// One lane per head (x) and cache slot: all queries of that head times the key in the slot. Four heads share their keys, and
-// workgroups usually start in the order of x, so the keys still are in the GPU's cache for three of them.
+// One lane per head (y) and cache slot: all queries of that head times the key in the slot
 layout(local_size_x = 64) in;
 layout(push_constant) uniform Push { uint keys, x, steps, y, hd, global; };   // keys in 8 bytes
 
 void main() {
-  const uint head = gl_WorkGroupID.x, i0 = gl_WorkGroupID.y * 64 + gl_SubgroupID * SUBGROUP + gl_SubgroupInvocationID, slot = FIRST(global) + i0;
+  const uint head = gl_WorkGroupID.y, i0 = gl_WorkGroupID.x * 64 + gl_SubgroupID * SUBGROUP + gl_SubgroupInvocationID, slot = FIRST(global) + i0;
   if (i0 >= SLOTS(global)) return;
   const uint at = keys + head / 4 * CTX * hd / 8 + slot / 8 * hd + slot % 8, from = x + head * T * hd / 8;
   int s[2 * T];
