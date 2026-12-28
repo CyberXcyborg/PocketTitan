@@ -4,6 +4,7 @@
 #   run.sh shaders      gpu.cc and the shaders on this PC's GPU against scalar code
 #   run.sh arm          kernels.h, softmax and word search against scalar code, on an emulated Cortex-A710
 #   run.sh sim          accepted tokens per pass of chat.h with a made-up language, next to the version BASE (default c239fe8)
+#   run.sh brake        the decision between Samsung's brake and heat (brake.h), on made-up series of passes
 #   run.sh prove        breaks copies of shaders, kernels and chat.h on purpose: every break has to be found
 # SRC=folder tests the app/src/main/cpp of another worktree, OUT=folder builds elsewhere than in its build/hosttest.
 set -eu -o pipefail
@@ -37,7 +38,7 @@ dress() {   # folder, stand-ins, files...
 
 shaders() {
   native titan
-  dress "$out/host" "$here/host" gpu.cc gpu.h engine.h pool.h
+  dress "$out/host" "$here/host" gpu.cc gpu.h engine.h brake.h pool.h
   mkdir -p "$out/include"
   ln -sfn "$llvm/sysroot/usr/include/vulkan" "$out/include/vulkan"
   ln -sfn "$llvm/sysroot/usr/include/vk_video" "$out/include/vk_video"
@@ -72,6 +73,11 @@ sim() {
   "$out/sim/run" "$out/base/result.txt"
 }
 
+brake() {
+  g++ -std=c++20 -O2 -Wall -Wextra -I"$src" "$here/brake.cc" -o "$out/brake"
+  "$out/brake"
+}
+
 prove() {
   local copy=$out/broken missed=0
   rm -rf "$copy" && mkdir -p "$copy" && cp -r "$src" "$copy/cpp"
@@ -97,18 +103,19 @@ prove() {
   try arm engine.cc 's/bar = all ? -INFINITY : e1 \/ e3 \* best.score/bar = all ? -INFINITY : e1 \/ e3 * best.score * 3/' "next(): the bar of the quick search too high"
   try sim chat.h 's/sees\[n\] = (i ? sees\[up\] : 0)/sees[n] = (i ? sees[up] : 0) | (n > 5 ? 2 : 0)/' "chat.h: a guess sees a stranger"
   try sim chat.h 's/e_.moveSlot(base_ + at, base_ + depth);//' "chat.h: accepted tokens stay in their slots"
+  try brake brake.h 's/last < 0.105/last < 0.140/' "brake.h: heat that comes in steps taken for the brake"
   [ $missed = 0 ] && echo "prove: every break was found"
 }
 
 case ${1:-all} in
   all)
     code=0
-    for part in arm sim; do "$0" $part > "$out/$part.txt" 2>&1 & done
+    for part in arm sim brake; do "$0" $part > "$out/$part.txt" 2>&1 & done
     "$0" shaders || code=1
-    for job in %1 %2; do wait $job || code=1; done
-    cat "$out/arm.txt" "$out/sim.txt"
+    for job in %1 %2 %3; do wait $job || code=1; done
+    cat "$out/arm.txt" "$out/sim.txt" "$out/brake.txt"
     [ $code = 0 ] && echo "ALL PASSED" || echo "FAILED"
     exit $code ;;
-  shaders | arm | sim | prove) "$1" ;;
-  *) sed -n '2,8p' "$0"; exit 2 ;;
+  shaders | arm | sim | brake | prove) "$1" ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
 esac

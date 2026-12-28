@@ -559,17 +559,14 @@ void Engine::forward(const int* ids, const int* pos, const uint64_t* sees, int T
     // 134 ms instead of 105. Asleep to the very end, the cores would do their few ms of work at the lowest clock.
     pool_->patience = Pool::SHORT;
     gpu_->run({T, base, pos, sees, from}, [&] {
-      const bool wake = work && (!slow_ || slow_ > 100);
+      const bool wake = work && !brake_.on;
       if (wake) pool_->wake();
       return wake;
     });
     // A Samsung holds the GPU at 40% of its speed when an app comes to the front, until it sees a GPU without pauses and a
     // quiet CPU for some seconds. So as long as that lasts, the CPU does not wake early, and the GPU gets work for nothing
-    // while the CPU has its turn. 8 tokens then take 160 ms. Heat alone makes it 137 at most before the clock is just as
-    // low, and after 100 slow passes it must be heat, too.
-    const bool slow = alone && gpu_->seconds > 0.0175 * std::max(T, 8);
-    if (!slow) slow_ = 0;
-    else if (work && slow_++ < 100) gpu_->fill();
+    // while the CPU has its turn. Not when heat does the same: that would only make more heat.
+    if (brake_.pass(gpu_->seconds, T, alone, work)) gpu_->fill();
     return;
   }
   float* x = x_.data();

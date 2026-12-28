@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "brake.h"
 #include "gpu.h"
 #include "kernels.h"
 #include "pool.h"
@@ -146,5 +147,5 @@ class Engine {
   std::vector<float> tops_;
   std::vector<int> left_;
   int drotPos_ = -1, ringPos_[64];
-  int slow_ = 0;   // slow GPU passes in a row
+  Brake brake_;
 };
