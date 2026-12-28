@@ -4,6 +4,7 @@
 #   run.sh shaders      gpu.cc and the shaders on this PC's GPU against scalar code
 #   run.sh arm          kernels.h, softmax and word search against scalar code, on an emulated Cortex-A710
 #   run.sh sim          accepted tokens per pass of chat.h with a made-up language, next to the version BASE (default c239fe8)
+#   run.sh phone        tools/phone-test.sh with a stand-in for the phone
 #   run.sh prove        breaks copies of shaders, kernels and chat.h on purpose: every break has to be found
 # SRC=folder tests the app/src/main/cpp of another worktree, OUT=folder builds elsewhere than in its build/hosttest.
 set -eu -o pipefail
@@ -72,6 +73,22 @@ sim() {
   "$out/sim/run" "$out/base/result.txt"
 }
 
+phone() {
+  local fake=$out/phone code=0
+  rm -rf "$fake" && mkdir -p "$fake"
+  local with=(env FAKE="$fake" ADB="$here/adb" APKS="$fake" TURNS=2 PAUSE=0)
+  "${with[@]}" "$root/tools/phone-test.sh" > "$fake/log" 2>&1 || code=1
+  grep -q "new against old: +99.7%" "$fake/log" || code=1
+  ! grep -q "overlap\|another length" "$fake/log" || code=1
+  [ "$(cat "$fake/installed")" = new ] && grep -q "settings put global stay_on_while_plugged_in 0" "$fake/calls" || code=1
+  LOCKED=1 "${with[@]}" "$root/tools/phone-test.sh" > "$fake/locked" 2>&1 && code=1
+  grep -q "Unlock the phone" "$fake/locked" || code=1
+  ! grep -E "uninstall|pm clear|\brm\b" "$fake/calls" || code=1   # that would delete the model
+  if [ $code = 0 ]; then echo "ok    phone-test.sh: compares two versions, keeps the model, stops at a locked phone"
+  else echo "FAIL  phone-test.sh"; cat "$fake/log" "$fake/locked"; fi
+  return $code
+}
+
 prove() {
   local copy=$out/broken missed=0
   rm -rf "$copy" && mkdir -p "$copy" && cp -r "$src" "$copy/cpp"
@@ -105,12 +122,12 @@ prove() {
 case ${1:-all} in
   all)
     code=0
-    for part in arm sim; do "$0" $part > "$out/$part.txt" 2>&1 & done
+    for part in arm sim phone; do "$0" $part > "$out/$part.txt" 2>&1 & done
     "$0" shaders || code=1
-    for job in %1 %2; do wait $job || code=1; done
-    cat "$out/arm.txt" "$out/sim.txt"
+    for job in %1 %2 %3; do wait $job || code=1; done
+    cat "$out/arm.txt" "$out/sim.txt" "$out/phone.txt"
     [ $code = 0 ] && echo "ALL PASSED" || echo "FAILED"
     exit $code ;;
-  shaders | arm | sim | prove) "$1" ;;
-  *) sed -n '2,8p' "$0"; exit 2 ;;
+  shaders | arm | sim | phone | prove) "$1" ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
 esac

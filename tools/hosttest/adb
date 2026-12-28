@@ -1,0 +1,22 @@
+#!/bin/bash
+# Stands in for adb and the phone when run.sh phone tests tools/phone-test.sh. Its state is in the folder FAKE.
+echo "$*" >> "$FAKE/calls"
+[ "$1" = -d ] || exit 1
+shift
+case "$*" in
+  "install -r "*) basename "$3" .apk > "$FAKE/installed" ;;
+  *thermalservice*)   # one degree less each time; the cached value has to be ignored
+    t=$(($(cat "$FAKE/skin" 2> /dev/null || echo 40) - 1)); echo $t > "$FAKE/skin"
+    printf 'Cached temperatures:\n\tTemperature{mValue=99.0, mType=3, mName=SKIN, mStatus=0}\nCurrent temperatures from HAL:\n'
+    printf '\tTemperature{mValue=71.5, mType=0, mName=AP, mStatus=0}\n\tTemperature{mValue=%s.3, mType=3, mName=SKIN, mStatus=0}\nCurrent cooling devices from HAL:\n' $t ;;
+  *"grep ResumedActivity"*) [ -n "${LOCKED:-}" ] || echo "    topResumedActivity=ActivityRecord{1 u0 app.pockettitan/.MainActivity t9}" ;;
+  logcat*)   # 127 tokens take 4 s in the old and 2 s in the new version, written as in German
+    if [ "$(cat "$FAKE/installed")" = old ]; then a=31,8; else a=63,5; fi
+    echo "--------- beginning of main"
+    for i in 1 2 3; do echo "RUN TITAN $a tok/s first=0,52s n=127 3,02 tokens per pass"; done
+    echo "RESULT TITAN: $a tokens/s, first token 0,52 s"
+    exec sleep 100 ;;
+  *"settings get"*) echo 0 ;;
+  *"date "*) echo "12-28 04:00:00.000" ;;
+  *gpu_max_clock) echo 1306 ;;
+esac
