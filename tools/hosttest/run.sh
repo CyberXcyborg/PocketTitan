@@ -45,7 +45,7 @@ shaders() {
   local flags=(-std=c++20 -march=native -ffp-contract=off -fno-toplevel-reorder -I"$out/include" -I"$out/arm/gen" -I"$here")
   g++ "${flags[@]}" -O1 -c "$out/host/gpu.cc" -o "$out/host/gpu.o"
   g++ "${flags[@]}" -O3 -Wall -Wextra -Wno-missing-field-initializers -fopenmp -fno-access-control -iquote "$out/host" -c "$here/shaders.cc" -o "$out/host/shaders.o"
-  g++ -fopenmp "$out/host/gpu.o" "$out/host/shaders.o" -Wl,--wrap=vkCmdDispatch,--wrap=vkCmdDispatchIndirect,--wrap=vkCmdBindPipeline,--wrap=vkCmdPipelineBarrier,--wrap=vkWaitForFences \
+  g++ -fopenmp "$out/host/gpu.o" "$out/host/shaders.o" -Wl,--wrap=vkCmdDispatch,--wrap=vkCmdDispatchIndirect,--wrap=vkCmdBindPipeline,--wrap=vkCmdPipelineBarrier,--wrap=vkWaitForFences,--wrap=vkGetFenceStatus \
     "$(ldconfig -p | sed -n 's/.*libvulkan.so.1 .*x86-64.* => //p' | head -1)" -o "$out/shaders"
   flock "$work/gpu.lock" env OMP_WAIT_POLICY=passive "$out/shaders" "$here/golden.txt"   # one at a time: it fills the GPU
 }

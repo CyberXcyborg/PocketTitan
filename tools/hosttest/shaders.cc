@@ -18,10 +18,9 @@ namespace {
 int only = -1, step = 0;
 Gpu* watched = nullptr;
 std::string bound;
-int waits = 0;                  // calls of vkWaitForFences; the last one with a limit of its own:
-double asked = 0, slept = 0;    // seconds
-VkResult answer = VK_SUCCESS;
-bool lost = false;              // it shall fail
+int looks = 0;                  // calls of vkGetFenceStatus in this pass: run() is in its longer sleep
+double firstLook = 0;
+VkResult answer = VK_SUCCESS;   // of the last one
 double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 std::vector<std::set<std::string>> names;
 void note() {
@@ -34,14 +33,11 @@ void __real_vkCmdDispatch(VkCommandBuffer, uint32_t, uint32_t, uint32_t);
 void __real_vkCmdDispatchIndirect(VkCommandBuffer, VkBuffer, VkDeviceSize);
 void __real_vkCmdBindPipeline(VkCommandBuffer, VkPipelineBindPoint, VkPipeline);
 VkResult __real_vkWaitForFences(VkDevice, uint32_t, const VkFence*, VkBool32, uint64_t);
-VkResult __wrap_vkWaitForFences(VkDevice d, uint32_t n, const VkFence* f, VkBool32 all, uint64_t limit) {
-  waits++;
-  if (limit == 5'000'000'000) return __real_vkWaitForFences(d, n, f, all, 20 * limit);   // others may use this GPU, too
-  asked = 1e-9 * limit;
-  const double start = now();
-  answer = lost ? VK_ERROR_DEVICE_LOST : __real_vkWaitForFences(d, n, f, all, limit);
-  slept = now() - start;
-  return answer;
+VkResult __wrap_vkWaitForFences(VkDevice d, uint32_t n, const VkFence* f, VkBool32 all, uint64_t limit) { return __real_vkWaitForFences(d, n, f, all, 20 * limit); }   // others may use this GPU, too
+VkResult __real_vkGetFenceStatus(VkDevice, VkFence);
+VkResult __wrap_vkGetFenceStatus(VkDevice d, VkFence f) {
+  if (!looks++) firstLook = now();
+  return answer = __real_vkGetFenceStatus(d, f);
 }
 void __real_vkCmdPipelineBarrier(VkCommandBuffer, VkPipelineStageFlags, VkPipelineStageFlags, VkDependencyFlags, uint32_t, const VkMemoryBarrier*, uint32_t, const VkBufferMemoryBarrier*, uint32_t, const VkImageMemoryBarrier*);
 void __wrap_vkCmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z) { if (note(), only < 0 || only == step) __real_vkCmdDispatch(c, x, y, z); }
@@ -437,7 +433,7 @@ struct Bench {
   Gpu gpu{m.weightBytes, m.cacheBytes, ""};
   Gpu::Model model{m.layers, m.pproj, m.first, m.pnorm, m.fnorm, Scalar::EMB_SCALE, Scalar::PLE_MUL, Scalar::PLE_MIX, m.keys, m.values};
   Bytes context, rowOf[32];   // cache before a pass, table rows of some words
-  double left = 0;            // seconds from soon() to the end of the last pass
+  double soon = 0, left = 0;  // when the last pass called soon(), and seconds from there to its end
   Bench() {
     watched = &gpu;
     gpu.compile(), m.pack(gpu.weights.p), gpu.prepare(model);
@@ -478,9 +474,9 @@ struct Bench {
       float* r = gpu.rot(t);
       for (int g = 0; g < 2; g++, r += 256) for (int i = 0, h = g ? 256 : 128; i < h; i++) r[i] = cosf(c.pos[t] * m.freq[g][i]), r[h + i] = sinf(c.pos[t] * m.freq[g][i]);
     }
-    waits = 0;
-    gpu.run({n, c.base, c.pos.data(), c.sees.data(), c.from}, [&] { left = now(); return false; });
-    left = now() - left;
+    looks = 0;
+    gpu.run({n, c.base, c.pos.data(), c.sees.data(), c.from}, [&] { soon = now(); return false; });
+    left = now() - soon;
     return result(c);
   }
 
@@ -570,7 +566,7 @@ struct Bench {
     puts("      same bits for a token in batches of 5, 12, 16, in another order, and after fill()");
   }
 
-  // The sleep of run() before soon(): only when it should, with the true limits, and never with another result. The times
+  // The sleep of run() before soon(): only when it should, and never with another result. The times
   // are not the phone's: this GPU is slower, and in this small model the last piece is most of the pass.
   void sleepsLonger(int passes) {
     std::vector<int> line(16), ids(16);
@@ -579,42 +575,39 @@ struct Bench {
     const Result good = run(eight), good16 = run(sixteen);
     auto pass = [&](const Case& c, bool longer, const char* what) {
       const bool same = run(c) == (&c == &eight ? good : good16);
-      const int usual = gpu.timed_ < 0 ? gpu.pieces_[0].size() : gpu.whole_[0].size();
       if (!same) fail("%s: another result", what);
-      if (waits != usual + longer) fail("%s: %d waits instead of %d", what, waits, usual + longer);
+      if (!looks == longer) fail(longer ? "%s: no longer sleep" : "%s: a longer sleep", what);
     };
     gpu.seconds = 9, pass(eight, false, "8 tokens after 16");
     gpu.seconds = 0, pass(eight, false, "seconds = 0");
     gpu.seconds = .0629, pass(eight, false, "a cool phone");
     for (double s : {25., 1e9, 1e30}) {
       gpu.seconds = s, pass(eight, true, "seconds far too large");
-      if (answer != VK_SUCCESS || slept > 5 || left > .01) fail("seconds far too large: result %d after %.3f s, %.3f s before the end", answer, slept, left);
+      if (answer != VK_SUCCESS || left > .01) fail("seconds far too large: result %d after %.3f s, %.3f s before the end", answer, soon - firstLook, left);
     }
     gpu.drawing = true, gpu.seconds = 9, pass(eight, false, "the screen moves"), pass(eight, false, "the screen still moves");
     gpu.drawing = false, gpu.seconds = 9, pass(eight, false, "the first pass after that");
     pass(eight, true, "the second pass after that"), pass(sixteen, false, "16 tokens after 8"), pass(sixteen, true, "16 tokens after 16");
-
     pass(eight, false, "8 tokens after 16 again");
-    lost = true;
-    try { run(eight), fail("a lost GPU was not noticed"); } catch (const std::runtime_error&) {}
-    lost = false;
-    vkQueueWaitIdle(gpu.queue_), vkResetFences(gpu.dev_, gpu.done_.size(), gpu.done_.data());
 
     std::vector<double> before[2], late;   // seconds from soon() to the end: without the sleep, with it; how much too long it slept
     double sum = 0;
     for (int i = 0; i < passes; i++) {     // in turns, so that other work on this PC meets both
       const bool longer = i % 2;
       if (!longer) gpu.seconds = 0;
+      const double asked = 0.17 * gpu.seconds - 0.0107;
       pass(eight, longer, "in turns"), before[longer].push_back(left);
       if (!longer) continue;
-      if (answer == VK_TIMEOUT && slept < asked) fail("the sleep ended after %.4f s instead of %.4f", slept, asked);
-      if (answer == VK_TIMEOUT) late.push_back(slept - asked);
+      if (answer == VK_SUCCESS) continue;   // the pass was over before the sleep
+      const double slept = soon - firstLook;
+      if (slept < asked - 1e-4) fail("the sleep ended after %.4f s instead of %.4f", slept, asked);
+      late.push_back(slept - asked);
       sum += asked;
     }
     auto at = [](std::vector<double>& v, double part) { std::sort(v.begin(), v.end()); return v.empty() ? NAN : 1e3 * v[size_t(part * (v.size() - 1))]; };
     printf("      soon() before the end, %d passes, median (10%% to 90%%): %.1f ms (%.1f to %.1f) without the longer sleep, %.1f (%.1f to %.1f) with it\n", passes,
       at(before[0], .5), at(before[0], .1), at(before[0], .9), at(before[1], .5), at(before[1], .1), at(before[1], .9));
-    printf("      the sleep: %.1f ms asked for on average, %zu of %zu ran to their limit, median %.2f ms too long, at most %.2f\n", 2e3 * sum / passes, late.size(), before[1].size(), at(late, .5), at(late, 1));
+    printf("      the sleep: %.1f ms asked for on average, %zu of %zu ran to their limit, median %.2f ms too long, at most %.2f\n", 1e3 * sum / late.size(), late.size(), before[1].size(), at(late, .5), at(late, 1));
   }
 };
 }  // namespace

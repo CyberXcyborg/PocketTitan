@@ -1,10 +1,12 @@
 #include "gpu.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <thread>
 #include "engine.h"
 
 namespace {
@@ -325,9 +327,14 @@ void Gpu::run(const Input& in, const std::function<bool()>& soon) {
   }
   wait(done_[n - 2]);
   // The last piece is some 17% of a pass: 10.7 ms on a cool phone, but 27 on a hot one. The CPU needs only the 10.7 to get
-  // ready, so it sleeps through the rest. How long that is, the last pass tells if it ran the same commands.
-  if (const double extra = std::min(0.17 * seconds - 0.0107, 5.); whole && timed_ == job && extra > 0)
-    if (const VkResult r = vkWaitForFences(dev_, 1, &done_[n - 1], VK_TRUE, uint64_t(extra * 1e9)); r != VK_TIMEOUT) ok(r, "pass");
+  // ready, so it sleeps through the rest. How long that is, the last pass tells if it ran the same commands. Not with the
+  // timeout of vkWaitForFences: Linux graphics drivers count that in ticks, 4 ms each on Android, and come back up to 8 ms late.
+  if (const double extra = std::min(0.17 * seconds - 0.0107, 5.); whole && timed_ == job && extra > 0) {
+    using namespace std::chrono;
+    const auto end = steady_clock::now() + nanoseconds(int64_t(extra * 1e9));
+    for (auto t = end; (t = steady_clock::now()) < end && vkGetFenceStatus(dev_, done_[n - 1]) == VK_NOT_READY;)
+      std::this_thread::sleep_until(std::min(end, t + 1ms));
+  }
   wait(done_[n - 1], soon());
   vkResetFences(dev_, n, done_.data());
   uint64_t t[2] = {};
