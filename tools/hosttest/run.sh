@@ -103,7 +103,8 @@ prove() {
   try arm engine.cc 's/bar = all ? -INFINITY : e1 \/ e3 \* best.score/bar = all ? -INFINITY : e1 \/ e3 * best.score * 3/' "next(): the bar of the quick search too high"
   try sim chat.h 's/sees\[n\] = (i ? sees\[up\] : 0)/sees[n] = (i ? sees[up] : 0) | (n > 5 ? 2 : 0)/' "chat.h: a guess sees a stranger"
   try sim chat.h 's/e_.moveSlot(base_ + at, base_ + depth);//' "chat.h: accepted tokens stay in their slots"
-  try brake brake.h 's/last < 0.105/last < 0.140/' "brake.h: heat that comes in steps taken for the brake"
+  try brake brake.h 's/std::min(last, before) < 0.105/last < 0.105/' "brake.h: a brake that falls inside a pass not seen"
+  try brake brake.h 's/before) < 0.105/before) < 0.140/' "brake.h: heat that comes in steps taken for the brake"
   try shaders gpu.cc 's/whole && timed_ == job && extra > 0/extra > 0/' "gpu.cc: sleeps longer after a pass of another job"
   [ $missed = 0 ] && echo "prove: every break was found"
 }

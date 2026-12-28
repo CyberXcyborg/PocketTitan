@@ -26,6 +26,11 @@ int main() {
     p.pass(.120), check(!p.b.on && p.filled == 11, "120 ms is not slow: off");
     p.pass(.160, 9), check(!p.b.on && p.filled == 11, "160 ms after 120: heat, off");
   }
+  for (double hit : {.070, .106, .120, .139, .150}) {
+    Phone p;
+    p.pass(.063, 20), p.pass(hit), p.pass(.160, 10);
+    check(p.b.on && p.filled >= 10, "the brake falls inside a pass of " + std::to_string(int(hit * 1e3 + .5)) + " ms: on");
+  }
   {
     Phone p;
     for (double s : {.063, .082, .112, .132, .160}) p.pass(s, 30);

@@ -328,7 +328,7 @@ void Gpu::run(const Input& in, const std::function<bool()>& soon) {
   wait(done_[n - 2]);
   // The last piece is some 17% of a pass: 10.7 ms on a cool phone, but 27 on a hot one. The CPU needs only the 10.7 to get
   // ready, so it sleeps through the rest. How long that is, the last pass tells if it ran the same commands. Not with the
-  // timeout of vkWaitForFences: Linux graphics drivers count that in ticks, 4 ms each on Android, and come back up to 8 ms late.
+  // timeout of vkWaitForFences: many Linux graphics drivers count that in ticks of some ms and come back late (not measured on this phone).
   if (const double extra = std::min(0.17 * seconds - 0.0107, 5.); whole && timed_ == job && extra > 0) {
     using namespace std::chrono;
     const auto end = steady_clock::now() + nanoseconds(int64_t(extra * 1e9));
