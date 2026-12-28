@@ -20,6 +20,7 @@ void main() {
     EACH(u, STEP) v[u] = wide[at + (i + u) * SUBGROUP];
     EACH(u, STEP) ADD_BLOCK(s, v[u], x, from + i + u)
   }
+  SPLIT_ROWS(s, x, from, n)
   const uint mine = (part * SUBGROUP + lane) * 4 * T, row = gl_WorkGroupID.x * SUBGROUP * 4 + lane * 4;
   EACH(k, 4 * T) sums[mine + k] = s[k];
   barrier();

@@ -39,6 +39,7 @@ void packing() {
     std::vector<uint8_t> p(m.size()), want(m.size());
     packWide(row, cols, p.data());
     for (int r = 0; r < WIDE_ROWS; r++) for (int c = 0; c < cols; c++) ref::put(want.data(), ref::wideAt(cols, r, c), 4, ref::element(m.data(), cols / 2, 4, r, c));
+    for (auto& b : want) b ^= 8;
     bad += differ(p.data(), want.data(), p.size()), all += p.size();
   }
   check("packWide", bad, all);

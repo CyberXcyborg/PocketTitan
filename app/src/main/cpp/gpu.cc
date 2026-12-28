@@ -304,7 +304,7 @@ void Gpu::run(const Input& in, const std::function<bool()>& soon) {
   p[0] = in.base, p[4] = first, p[5] = 0, p[6] = end - first, p[7] = end;
   for (int t = 0; t < MAXT; t++) p[8 + t] = t < in.T ? in.pos[t] : in.base, p[24 + t] = t < in.T ? (uint32_t)in.sees[t] : 1u << t;
   for (int g = 0; g < 2; g++) {
-    const uint32_t groups[3] = {(p[6 + g] + 63) / 64, 8, 1};
+    const uint32_t groups[3] = {8, (p[6 + g] + 63) / 64, 1};
     memcpy(state_.p + ARGS + 16 * g, groups, sizeof groups);
   }
   for (uint32_t g = 0; g < 2; g++) {   // word search only for groups of 8 tokens where someone needs it

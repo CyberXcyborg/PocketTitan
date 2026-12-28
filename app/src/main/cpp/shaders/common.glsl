@@ -36,9 +36,10 @@ const uint ROW = 875, ROW_SCALE = 832;                 // Engine::Row in words: 
 #define POS(t) uint(inputs[2 + (t) / 4][(t) % 4])
 #define SEES(t) uint(inputs[6 + (t) / 4][(t) % 4])
 
-// Adds 8 columns of weights v (4 rows of 4 bit, see packWide) times T packed inputs to s[4 * T]
+// Adds 8 columns of weights v (4 rows of 4 bit, see packWide) times T packed inputs to s[4 * T]. Rows 0 and 2 get the sums of
+// whole bytes, which saves a shift and an AND for each word. SPLIT_ROWS has to follow.
 #define ADD_BLOCK(s, v, first, at) { \
-  const uvec4 lo_ = (v << 4) & 0xF0F0F0F0u, hi_ = v & 0xF0F0F0F0u; \
+  const uvec4 lo_ = v, hi_ = v & 0xF0F0F0F0u; \
   const ivec2 m_[4] = {ivec2(lo_.xy), ivec2(hi_.xy), ivec2(lo_.zw), ivec2(hi_.zw)}; \
   EACH(p_, T / 2) { \
     const ivec4 a_ = inputs[first + packedPair(blocks, T, p_, at)]; \
@@ -46,6 +47,22 @@ const uint ROW = 875, ROW_SCALE = 832;                 // Engine::Row in words: 
       s[r_ * T + 2 * p_] = DOT(m_[r_].y, a_.y, DOT(m_[r_].x, a_.x, s[r_ * T + 2 * p_])); \
       s[r_ * T + 2 * p_ + 1] = DOT(m_[r_].y, a_.w, DOT(m_[r_].x, a_.z, s[r_ * T + 2 * p_ + 1])); \
     } \
+  } \
+}
+
+// After ADD_BLOCK for blocks from .. from + n: makes 16 * sum(low * a) of the sums of bytes 16 * high + low + 8. The sum of the
+// inputs is the same for all lanes, so each lane adds up a part of it.
+#define SPLIT_ROWS(s, first, from, n) { \
+  int all_[T]; \
+  EACH(t_, T) all_[t_] = 0; \
+  for (uint i_ = gl_SubgroupInvocationID; i_ < n; i_ += SUBGROUP) EACH(p_, T / 2) { \
+    const ivec4 a_ = inputs[first + packedPair(blocks, T, p_, from + i_)]; \
+    all_[2 * p_] = DOT(0x01010101, a_.y, DOT(0x01010101, a_.x, all_[2 * p_])); \
+    all_[2 * p_ + 1] = DOT(0x01010101, a_.w, DOT(0x01010101, a_.z, all_[2 * p_ + 1])); \
+  } \
+  EACH(t_, T) { \
+    const int extra_ = 8 * subgroupAdd(all_[t_]); \
+    s[t_] = 16 * (s[t_] - s[T + t_] - extra_), s[2 * T + t_] = 16 * (s[2 * T + t_] - s[3 * T + t_] - extra_); \
   } \
 }
 
