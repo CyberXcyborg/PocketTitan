@@ -16,6 +16,7 @@ void main() {
     EACH(u, STEP) v[u] = wide[at + (i + u) * SUBGROUP];
     EACH(u, STEP) ADD_BLOCK(s, v[u], x, i + u)
   }
+  SPLIT_ROWS(s, x, 0, blocks)
   uint word[T];
   EACH(t, T) {
     word[t] = 0;
